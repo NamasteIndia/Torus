@@ -5,7 +5,11 @@ name: Release
 # commits it back to main (so Kodi auto-update via GitHub Pages sees the new
 # version), then cuts tag v<version> + a GitHub Release with the zip and notes.
 #
-# Idempotent: if a Release for the current version already exists, it no-ops.
+# The install page is then deployed to GitHub Pages from docs/. One-time setup in
+# the repo: Settings -> Pages -> Source: "GitHub Actions".
+#
+# Idempotent: if a Release for the current version already exists, only the page
+# is redeployed.
 
 on:
   push:
@@ -14,6 +18,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -70,3 +78,26 @@ jobs:
             --generate-notes \
             --latest \
             --target "${{ steps.commit.outputs.sha }}"
+
+  # Runs here rather than in its own workflow: the packaging commit is pushed with
+  # GITHUB_TOKEN, and such pushes never trigger other workflows.
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main   # includes the packaging commit made by the job above
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deploy
+        uses: actions/deploy-pages@v4

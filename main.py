@@ -13,14 +13,15 @@ layer (Comet) and play via setResolvedUrl.
 from __future__ import annotations
 import json
 import sys
+import time
 from urllib.parse import urlencode, parse_qsl
 
 import xbmc
 import xbmcgui
 import xbmcplugin
 
-from resources.lib import auth, cinemeta, config, db, providers, ranking, release_groups, torbox
-from resources.lib.http import HttpError, log
+from resources.lib import auth, cinemeta, config, db, providers, ranking, release_groups, source_cache, torbox
+from resources.lib.http import HttpError, log, probe
 from resources.lib.kodi import listing
 
 PLAYING_PROP = "torus.playing"
@@ -291,11 +292,15 @@ def sources(imdb: str, mtype: str, season_number=None, episode_number=None) -> N
         expected = cinemeta.meta(mtype, imdb).get("name", "")
     except Exception:  # noqa: BLE001 - matching is best-effort; keep listing all sources
         expected = ""
-    provider = providers.get_provider()
-    streams = ranking.rank(provider.search(imdb, mtype, season_number, episode_number),
-                           expected=expected, series=(mtype == "series"))
+    try:
+        found = providers.find(imdb, mtype, season_number, episode_number)
+    except providers.SourcesUnreachable:
+        _notify_no_sources(unreachable=True)
+        finish()
+        return
+    streams = ranking.rank(found, expected=expected, series=(mtype == "series"))
     if not streams:
-        notify("No cached sources found")
+        _notify_no_sources()
 
     for stream in streams:
         tier = release_groups.tier_label(stream.title)
@@ -320,11 +325,51 @@ def _resolve_ranked(imdb, mtype, season_number, episode_number, expected=""):
     """Ranked candidate Streams (best first) for the auto-pick paths. Match-aware
     (right show) and Torrentio-preferred (from the provider merge). The top one is
     played; the next few are kept as fallbacks the service auto-retries if the
-    stream fails to open."""
-    provider = providers.get_provider()
-    return ranking.rank(
-        provider.search(imdb, mtype, season_number or None, episode_number or None),
-        expected=expected, series=(mtype == "series"))
+    stream fails to open.
+
+    The service looks up the next episode's sources before the current one ends;
+    those are used first, and an older copy still beats a failed search."""
+    streams = source_cache.load(imdb, season_number, episode_number, source_cache.FRESH)
+    if not streams:
+        try:
+            streams = providers.find(imdb, mtype, season_number or None, episode_number or None)
+        except providers.SourcesUnreachable:
+            streams = source_cache.load(imdb, season_number, episode_number, source_cache.STALE)
+            if not streams:
+                raise
+    return ranking.rank(streams, expected=expected, series=(mtype == "series"))
+
+
+def _notify_no_sources(unreachable=False) -> None:
+    """Say which of three different problems this is; they need different fixes."""
+    if torbox.link_rejected():
+        notify("TorBox login expired - use Relink TorBox account")
+    elif unreachable:
+        notify("Source search timed out - try again")
+    else:
+        notify("No cached sources found")
+
+
+PROBE_BUDGET = 20  # seconds, shared by all candidates
+
+
+def _working_first(ranked) -> tuple[list, bool]:
+    """Check the top sources in order and put the first one that opens in front.
+
+    Kodi reacts to a dead link by showing an error and moving on to the episode
+    after, so it's better caught here. Returns (candidates, found_working). With
+    no verdict the original order is kept and Kodi gets to try."""
+    deadline = time.monotonic() + PROBE_BUDGET
+    dead, unsure = [], []
+    top = ranked[:FALLBACK_SOURCES]
+    for index, stream in enumerate(top):
+        left = deadline - time.monotonic()
+        verdict = probe(stream.url, min(10, left)) if left > 1 else "unknown"
+        if verdict == "ok":
+            return [stream] + top[index + 1:] + unsure + dead, True
+        (dead if verdict == "dead" else unsure).append(stream)
+        log(f"source {index + 1} check: {verdict}")
+    return unsure + dead, not dead  # nothing proved broken -> don't search again
 
 
 def _played_base_item(meta, mtype, season_number, episode_number, url):
@@ -810,6 +855,17 @@ def _stop_current_if_switching(imdb, mtype, season_number, episode_number) -> No
         pass
 
 
+def _refresh_picked(imdb, mtype, season_number, episode_number, expected, title) -> str:
+    """A new link for a hand-picked release, or "" if that release is gone."""
+    if not (imdb and title):
+        return ""
+    try:
+        ranked = _resolve_ranked(imdb, mtype, season_number, episode_number, expected)
+    except providers.SourcesUnreachable:
+        return ""
+    return next((s.url for s in ranked if s.title == title), "")
+
+
 def play(imdb="", mtype="movie", season_number=0, episode_number=0, url=None,
          title="", quality="", size="", seeders="") -> None:
     # Switching from another movie? Stop it now so it doesn't play on while the
@@ -828,6 +884,12 @@ def play(imdb="", mtype="movie", season_number=0, episode_number=0, url=None,
     expected = meta.get("name", "")
 
     candidates = []
+    if url and probe(url) == "dead":
+        # A source list left open for a while holds links that no longer resolve.
+        # Look the same release up again instead of failing.
+        log("picked source no longer opens, looking it up again")
+        url = _refresh_picked(imdb, mtype, season_number, episode_number, expected, title) or url
+
     if not url:  # one-click Play / Continue Watching
         # Always resolve a FRESH source. TorBox stream links are IP-locked and
         # time-limited, so reusing a stored URL breaks after an IP change or a
@@ -836,11 +898,26 @@ def play(imdb="", mtype="movie", season_number=0, episode_number=0, url=None,
             notify("Link your TorBox account first")
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
             return
-        ranked = _resolve_ranked(imdb, mtype, season_number, episode_number, expected)
+        try:
+            ranked = _resolve_ranked(imdb, mtype, season_number, episode_number, expected)
+            unreachable = False
+        except providers.SourcesUnreachable:
+            ranked, unreachable = [], True
         if not ranked:
-            notify("No cached sources found")
+            _notify_no_sources(unreachable)
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
             return
+        prefetched = bool(source_cache.load(imdb, season_number, episode_number,
+                                            source_cache.STALE))
+        ranked, working = _working_first(ranked)
+        if prefetched:
+            source_cache.clear()  # one use: a replay later should search afresh
+            if not working:
+                try:
+                    ranked, _ = _working_first(_resolve_ranked(
+                        imdb, mtype, season_number, episode_number, expected) or ranked)
+                except providers.SourcesUnreachable:
+                    pass  # keep what we have
         best = ranked[0]
         url = best.url
         candidates = [s.url for s in ranked[:FALLBACK_SOURCES]]  # top + fallbacks
@@ -932,7 +1009,7 @@ def torbox_play(torrent_id, file_id) -> None:
         notify("Link your TorBox account first")
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         return
-    url = torbox.request_link(torrent_id, file_id)
+    url = torbox.stream_link(torrent_id, file_id)
     if not url:
         notify("Could not get a link from TorBox")
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())

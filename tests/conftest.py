@@ -37,6 +37,7 @@ def _reset_records():
     _RESOLVED.clear()
     _WIN.clear()
     _PLAYER.update(playing=False, stopped=0)
+    _PLAYER.update(time=0.0, total=0.0, seeks=[], next=0)
     _PLAYER["played"] = []
     _PLAYER["played_items"] = []
     _PL["items"] = []
@@ -117,6 +118,13 @@ class _DialogProgress:
     def iscanceled(self): return False
 
 
+class _WindowXMLDialog(_Window):
+    def show(self): self.shown = True
+    def close(self): self.shown = False
+    def setFocusId(self, i): pass
+
+
+_xbmcgui.WindowXMLDialog = _WindowXMLDialog
 _xbmcgui.Dialog = _Dialog
 _xbmcgui.Window = _Window
 _xbmcgui.DialogProgress = _DialogProgress
@@ -149,6 +157,10 @@ class _Player:
         if hasattr(item, "getposition"):
             _PL["pos"] = 0 if _PL["items"] else -1
     def getPlayingFile(self): return ""
+    def getTime(self): return _PLAYER["time"]
+    def getTotalTime(self): return _PLAYER["total"]
+    def seekTime(self, t): _PLAYER["seeks"].append(t); _PLAYER["time"] = t
+    def playnext(self): _PLAYER["next"] += 1
 
 
 class _PlayList:

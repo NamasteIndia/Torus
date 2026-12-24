@@ -88,6 +88,17 @@ def provider() -> str:
     return get("provider", "both")
 
 
+def skip_mode(kind: str) -> str:
+    """"off", "ask" (show a button) or "auto", for kind "intro" or "credits"."""
+    value = ""
+    if _ADDON is not None:
+        # The service runs for the whole session; a fresh Addon object is what
+        # makes a changed setting visible without restarting Kodi.
+        value = xbmcaddon.Addon("plugin.video.torus").getSetting(f"skip_{kind}")
+    value = value or _dev_config().get(f"skip_{kind}", "ask")
+    return value if value in ("off", "ask", "auto") else "ask"
+
+
 def image_proxy() -> bool:
     """Route poster/backdrop images through a proxy so ISP-blocked image hosts
     (e.g. Cinemeta's image host behind Jio) still load in Kodi's image loader."""

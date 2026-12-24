@@ -46,3 +46,27 @@ msgstr ""
 msgctxt "#30021"
 msgid "Delete resume points untouched for (days)"
 msgstr ""
+
+msgctxt "#30030"
+msgid "Playback"
+msgstr ""
+
+msgctxt "#30031"
+msgid "Skip intros and recaps"
+msgstr ""
+
+msgctxt "#30032"
+msgid "Skip credits"
+msgstr ""
+
+msgctxt "#30033"
+msgid "Show a button"
+msgstr ""
+
+msgctxt "#30034"
+msgid "Skip automatically"
+msgstr ""
+
+msgctxt "#30035"
+msgid "Off"
+msgstr ""

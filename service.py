@@ -4,17 +4,36 @@ Runs for the whole Kodi session. When Torus starts playback it stashes the media
 identity (imdb/season/episode) in a window property; this service reads it, then
 periodically and on pause/stop persists the play position to SQLite (keyed by
 IMDb id, never the torrent). That's what powers Resume and Continue Watching.
+
+It also offers "Skip intro / recap / credits" and looks up the next episode's
+sources before the current one ends. Network work runs in background threads;
+the results are only used if the same item is still playing.
 """
 import json
+import threading
+import time
 from urllib.parse import urlencode
 
 import xbmc
 import xbmcgui
 
-from resources.lib import cinemeta, config, db
+from resources.lib import cinemeta, config, db, providers, segments, source_cache
+from resources.lib.kodi.skip_button import SkipButton
 
 PLAYING_PROP = "torus.playing"
 HOME = 10000  # Kodi Home window; properties here persist for the session.
+
+SAVE_EVERY = 15           # seconds between resume-point writes
+PREFETCH_REMAINING = 600  # look up the next episode when this much is left...
+PREFETCH_RATIO = 0.8      # ...or this much has been watched
+PREFETCH_RETRY = 60       # wait between attempts if that lookup fails
+PREFETCH_ATTEMPTS = 3
+BUTTON_SECONDS = 12       # how long the skip button stays up
+LABELS = {"intro": "Skip intro", "recap": "Skip recap", "credits": "Skip credits"}
+
+
+def _background(target, *args) -> None:
+    threading.Thread(target=target, args=args, daemon=True).start()
 
 
 class TorusPlayer(xbmc.Player):
@@ -25,6 +44,22 @@ class TorusPlayer(xbmc.Player):
         self.poster = ""
         self.advanced = False    # have we already marked this item finished?
         self.last_ratio = 0.0    # last observed watched fraction (0 = never played)
+        self.button = None
+        self._reset_item()
+
+    def _reset_item(self):
+        """Forget everything that belongs to the previous item."""
+        self._hide_button()
+        self.segments = []
+        self.handled = set()       # segments already skipped or declined
+        self.leaving = False       # credits skipped; don't re-save a resume point
+        self.next_ep = None        # looked up in the background
+        self.next_known = False
+        self.lookup_started = False
+        self.prefetch_tries = 0
+        self.prefetch_done = False
+        self.prefetch_at = 0.0
+        self.last_save = time.monotonic()
 
     def _read_identity(self):
         raw = xbmcgui.Window(HOME).getProperty(PLAYING_PROP)
@@ -38,6 +73,7 @@ class TorusPlayer(xbmc.Player):
         self.identity = self._read_identity()
         self.advanced = False
         self.last_ratio = 0.0
+        self._reset_item()
 
     def onPlayBackError(self):
         # Playback failed to OPEN (dead/too-slow link, expired, no network). This
@@ -71,6 +107,7 @@ class TorusPlayer(xbmc.Player):
         candidates = identity.get("candidates") or []
         idx = identity.get("cand_idx", 0) + 1
         if idx >= len(candidates):
+            xbmcgui.Window(HOME).clearProperty(PLAYING_PROP)
             if candidates:  # we had fallbacks but they're exhausted
                 xbmcgui.Dialog().notification(
                     "Torus", "Couldn't play — no working source",
@@ -109,6 +146,9 @@ class TorusPlayer(xbmc.Player):
     def onAVStarted(self):
         if not self.identity:
             self.identity = self._read_identity()
+        # It opened, so the hand-over from main.py is done. Left in place, it would
+        # attach this title to whatever another addon plays next.
+        xbmcgui.Window(HOME).clearProperty(PLAYING_PROP)
         self.name, self.poster = "", ""
         self.advanced = False
         self.last_ratio = 0.0
@@ -122,8 +162,9 @@ class TorusPlayer(xbmc.Player):
                 xbmc.log(f"[Torus] resume meta lookup failed: {exc}", xbmc.LOGDEBUG)
 
     def save(self):
-        if not self.identity:
+        if not self.identity or self.leaving:
             return
+        self.last_save = time.monotonic()
         try:
             position = self.getTime()
             duration = self.getTotalTime()
@@ -145,6 +186,8 @@ class TorusPlayer(xbmc.Player):
         """Return the next episode after the current one, or None."""
         if not identity or identity.get("mtype") != "series":
             return None
+        if identity is self.identity and self.next_known:
+            return self.next_ep
         return cinemeta.next_episode(identity["imdb"], identity.get("season", 0),
                                      identity.get("episode", 0))
 
@@ -159,14 +202,140 @@ class TorusPlayer(xbmc.Player):
                            nxt["name"], nxt["poster"])
         return nxt
 
+    # --- once a second while playing -------------------------------------------
+    def tick(self):
+        identity = self.identity
+        if not identity:
+            return
+        try:
+            position, duration = self.getTime(), self.getTotalTime()
+        except Exception:  # noqa: BLE001 - stopped between the check and here
+            return
+        if duration <= 0:
+            return
+        self.last_ratio = position / duration
+        if not self.lookup_started:
+            self.lookup_started = True
+            _background(self._lookup, identity, duration)
+        if time.monotonic() - self.last_save >= SAVE_EVERY:
+            self.save()
+        self._maybe_prefetch(identity, position, duration)
+        self._skip_tick(position)
+
+    def _lookup(self, identity, duration):
+        """Background: skip times, and which episode comes next."""
+        if config.skip_mode("intro") != "off" or config.skip_mode("credits") != "off":
+            found = segments.fetch(identity["imdb"], identity["mtype"],
+                                   identity.get("season", 0), identity.get("episode", 0),
+                                   duration)
+            if self.identity is identity:
+                self.segments = found
+        if identity.get("mtype") == "series":
+            nxt = cinemeta.next_episode(identity["imdb"], identity.get("season", 0),
+                                        identity.get("episode", 0))
+            if self.identity is identity and nxt:  # None may just mean a failed request
+                self.next_ep, self.next_known = nxt, True
+
+    # --- next episode's sources ------------------------------------------------
+    def _maybe_prefetch(self, identity, position, duration):
+        if self.prefetch_done or identity.get("mtype") != "series":
+            return
+        if duration - position > PREFETCH_REMAINING and position / duration < PREFETCH_RATIO:
+            return
+        if self.prefetch_tries >= PREFETCH_ATTEMPTS or time.monotonic() < self.prefetch_at:
+            return
+        self.prefetch_tries += 1
+        self.prefetch_at = time.monotonic() + PREFETCH_RETRY
+        _background(self._prefetch, identity)
+
+    def _prefetch(self, identity):
+        try:
+            nxt = self._next_episode(identity)
+            if not nxt or not config.torbox_token():
+                return
+            streams = providers.find(nxt["imdb"], "series", nxt["season"], nxt["episode"])
+            if streams and self.identity is identity:
+                source_cache.save(nxt["imdb"], nxt["season"], nxt["episode"], streams)
+                self.prefetch_done = True
+                xbmc.log("[Torus] next episode's sources are ready", xbmc.LOGINFO)
+        except Exception as exc:  # noqa: BLE001 - play() searches again if needed
+            xbmc.log(f"[Torus] next-episode lookup failed: {type(exc).__name__}", xbmc.LOGINFO)
+
+    # --- skip intro / recap / credits -------------------------------------------
+    def _hide_button(self):
+        button, self.button = self.button, None
+        if button:
+            button.close()
+
+    def _skip_tick(self, position):
+        for seg in list(self.handled):
+            if position < seg.start - 5:  # rewound to before it: offer it again
+                self.handled.discard(seg)
+        current = next((s for s in self.segments
+                        if s.start <= position < s.end - 3 and s not in self.handled), None)
+        if self.button:
+            if self.button.segment is current and time.monotonic() < self.button.until \
+                    and not self.button.dismissed:
+                return
+            self.handled.add(self.button.segment)
+            self._hide_button()
+            if current in self.handled:
+                return
+        if not current:
+            return
+        mode = config.skip_mode("credits" if current.kind == "credits" else "intro")
+        if mode == "auto":
+            self.skip(current)
+            xbmcgui.Dialog().notification("Torus", LABELS[current.kind].replace("Skip", "Skipped"),
+                                          xbmcgui.NOTIFICATION_INFO, 2000, False)
+        elif mode == "ask":
+            label = LABELS[current.kind]
+            if current.kind == "credits" and self._ends_item(current) and self._has_next():
+                label = "Next episode"
+            self.button = SkipButton.open(current, label, self.skip, BUTTON_SECONDS)
+        else:
+            self.handled.add(current)
+
+    def _ends_item(self, seg) -> bool:
+        """Is there nothing left worth watching after these credits?"""
+        try:
+            return self.getTotalTime() - seg.end < 15
+        except Exception:  # noqa: BLE001
+            return False
+
+    @staticmethod
+    def _has_next() -> bool:
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        return 0 <= playlist.getposition() < len(playlist) - 1
+
+    def skip(self, seg):
+        self.handled.add(seg)
+        self._hide_button()
+        if not self.isPlaying():
+            return
+        if seg.kind != "credits" or not self._ends_item(seg):
+            self.seekTime(seg.end)  # includes jumping to a post-credits scene
+            return
+        # Leaving during the credits counts as finished, even when they start
+        # before the usual 90% mark.
+        if self.identity and not self.advanced:
+            self._advance()
+        self.leaving = True
+        if self._has_next():
+            self.playnext()
+        else:
+            self.stop()
+
     def onPlayBackPaused(self):
         self.save()
 
     def onPlayBackStopped(self):
         self.save()
+        self._hide_button()
         self.identity = None
 
     def onPlayBackEnded(self):
+        self._hide_button()
         identity = self.identity
         self.identity = None
         if not identity:
@@ -202,17 +371,19 @@ def main() -> None:
             xbmc.log(f"[Torus] prune failed: {exc}", xbmc.LOGDEBUG)
 
     day_seconds = 24 * 60 * 60
-    elapsed = 0
+    pruned_at = time.monotonic()
     maybe_prune()
 
     while not monitor.abortRequested():
-        if player.isPlaying() and player.identity:
-            player.save()
-        elapsed += 15
-        if elapsed >= day_seconds:
-            elapsed = 0
+        if player.identity and player.isPlaying():
+            try:
+                player.tick()
+            except Exception as exc:  # noqa: BLE001 - the service must outlive any glitch
+                xbmc.log(f"[Torus] player tick failed: {exc}", xbmc.LOGWARNING)
+        if time.monotonic() - pruned_at >= day_seconds:
+            pruned_at = time.monotonic()
             maybe_prune()
-        if monitor.waitForAbort(15):
+        if monitor.waitForAbort(1):
             break
 
     xbmc.log("[Torus] service stopped", xbmc.LOGINFO)

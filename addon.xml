@@ -7,8 +7,8 @@
 -->
 <addon id="plugin.video.torus"
        name="Torus"
-       version="1.3.2"
-       provider-name="Prateek Banga">
+       version="1.4.0"
+       provider-name="Prateek Banga, NamasteIndia">
 
     <requires>
         <import addon="xbmc.python" version="3.0.0"/>
@@ -25,10 +25,10 @@
 
     <extension point="xbmc.addon.metadata">
         <summary lang="en_GB">TorBox-native media browser with local resume</summary>
-        <description lang="en_GB">Browse movies and TV with keyless Cinemeta metadata, find instantly-playable TorBox-cached sources via Comet and Torrentio, play in Kodi's native player, and resume where you left off. No API keys — TorBox is linked with a device code, everything else is stored locally.</description>
+        <description lang="en_GB">Browse movies and TV with keyless Cinemeta metadata, find instantly-playable TorBox-cached sources via Comet and Torrentio, play in Kodi's native player, skip intros and credits, and resume where you left off. No API keys — TorBox is linked with a device code, everything else is stored locally.</description>
         <platform>all</platform>
         <license>MIT</license>
-        <source>https://github.com/fanatic75/Torus</source>
+        <source>https://github.com/NamasteIndia/Torus</source>
         <!-- TODO: add resources/icon.png (256x256 or 512x512) and resources/fanart.jpg before first release. -->
     </extension>
 </addon>

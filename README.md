@@ -3,12 +3,16 @@
 A **TorBox-native media browser for Kodi** (the **TorBox addon for Kodi**) with a Stremio-like feel
 and local-first resume.
 
-> **Install:** add `https://fanatic75.github.io/Torus/` in Kodi → File manager → Add source. Full
-> steps and a one-page guide: **https://fanatic75.github.io/Torus/**
+> **Install:** add `https://namasteindia.github.io/Torus/` in Kodi → File manager → Add source. Full
+> steps and a one-page guide: **https://namasteindia.github.io/Torus/**
 
 Browse movies and TV, find instantly-playable **TorBox-cached** sources, play them in Kodi's
 native player, and **resume where you left off** — all stored locally. No accounts to create, no
 API keys to enter, no remote sync server, and no scraper zoo to configure.
+
+> This is the NamasteIndia build of [Torus by Prateek Banga](https://github.com/fanatic75/Torus).
+> It adds skip intro / recap / credits and a more dependable next episode, and publishes from its
+> own page and repository.
 
 ## Why
 
@@ -32,6 +36,10 @@ TorBox and a home-theater box (CoreELEC / AM6B+).
   rotating out of cache. Resume reuses the exact source for a fast, position-accurate restart.
 - **TV Up Next.** Finishing an episode advances the show in Continue Watching to the next episode
   (across season boundaries), and offers a "Play next?" prompt as each episode ends.
+- **Skip intro, recap and credits** for titles timed by the community (TheIntroDB, then IntroDB).
+  Show a button, skip automatically, or turn it off.
+- **Next episode prepared early.** Sources are looked up during the last ten minutes, and links are
+  checked before Kodi gets them.
 - **Works behind ISP DNS blocks** (e.g. Jio/Airtel blocking metadata hosts in India) with zero
   network config — hosts are resolved over DoH and images proxied.
 
@@ -68,9 +76,9 @@ First, allow third-party addons: **Settings → System → Add-ons → Unknown s
 ### Option A — repository (recommended, auto-updates)
 
 1. **Settings → File manager → Add source**, enter this URL and name it `Torus`:
-   `https://fanatic75.github.io/Torus/`
-2. **Add-ons → Install from zip file → Torus → repository.torus →** `repository.torus-1.0.0.zip`.
-3. **Add-ons → Install from repository → Torus Repository → Video add-ons → Torus → Install.**
+   `https://namasteindia.github.io/Torus/`
+2. **Add-ons → Install from zip file → Torus → repository.torus.namasteindia →** the zip inside.
+3. **Add-ons → Install from repository → Torus Repository (NamasteIndia) → Video add-ons → Torus → Install.**
 
 You'll get new versions automatically from then on.
 
@@ -90,6 +98,7 @@ phone at `tor.box/link`. Done.
 Nothing is mandatory to type. Optional settings:
 
 - **Source provider** — Comet + Torrentio merged (default), or either one alone.
+- **Skip intros and recaps / Skip credits** — show a button (default), automatic, or off.
 - **Route posters via proxy** — on by default; keeps posters loading behind ISP-blocked image
   hosts.
 - **Auto-delete old resume points** — off by default (Continue Watching just shows the 40 most
@@ -136,6 +145,12 @@ ssh root@<box-ip> 'tail -f /storage/.kodi/temp/kodi.log | grep -i torus'
 Kodi caches addon Python modules per session, so after changing library code restart Kodi
 (`systemctl restart kodi`) to load it; `main.py` re-runs on each navigation.
 
+### Releasing
+
+Bump `version` in `addon.xml` and push to `main`. `release.yml` runs the tests, packages `docs/`,
+creates the GitHub Release and deploys the install page (`site/index.html`). One-time setup: enable
+Actions on the fork, and set **Settings → Pages → Source** to **GitHub Actions**.
+
 ## Disclaimer
 
 Torus is a client for services you configure and pay for (TorBox) and public metadata (Cinemeta).
@@ -149,6 +164,10 @@ connect and the laws of your jurisdiction.
 - **[Cinemeta](https://www.stremio.com/)** (Stremio) — keyless metadata.
 - **[Comet](https://github.com/g0ldyy/comet)** and **Torrentio** — Stremio-protocol source
   providers.
+
+- **[TheIntroDB](https://theintrodb.org)** and **[IntroDB](https://introdb.app)** — community skip
+  times. The IMDb id, season/episode and duration of what you play are sent to them; turn both skip
+  settings off to stop that.
 
 ## License
 
