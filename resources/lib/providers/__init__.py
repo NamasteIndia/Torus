@@ -8,6 +8,7 @@ host is slow or down, the other's results still come through.
 from __future__ import annotations
 import concurrent.futures
 import re
+import time
 
 from .. import config
 from ..http import log
@@ -43,8 +44,20 @@ class MergedProvider(Provider):
         self.providers = providers
         self.search_timeout = search_timeout
         self.straggler_grace = straggler_grace
+        self.failed = False  # did any provider error or time out in the last search?
+
+    def _collect(self, future, provider, results) -> bool:
+        """Store one finished provider's streams; True if it found any."""
+        try:
+            results[provider] = future.result()
+        except Exception as exc:  # noqa: BLE001 - one provider down != failure
+            log(f"provider {provider.__class__.__name__} failed: {exc}")
+            results[provider] = []
+            self.failed = True
+        return bool(results[provider])
 
     def search(self, imdb_id, media_type, season=None, episode=None) -> list[Stream]:
+        self.failed = False
         results: dict[Provider, list[Stream]] = {}
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(self.providers))
         try:
@@ -52,25 +65,29 @@ class MergedProvider(Provider):
                 pool.submit(provider.search, imdb_id, media_type, season, episode): provider
                 for provider in self.providers
             }
-            # Wait for the first provider to answer, then only a short grace for
-            # the rest — a dead provider is simply left behind, not waited on.
-            done, pending = concurrent.futures.wait(
-                futures, timeout=self.search_timeout,
-                return_when=concurrent.futures.FIRST_COMPLETED)
-            if pending:
-                extra, _ = concurrent.futures.wait(pending, timeout=self.straggler_grace)
-                done |= extra
-            for future, provider in futures.items():
-                name = provider.__class__.__name__
-                if future not in done:
-                    log(f"provider {name} too slow — skipped so it can't block the others")
-                    results[provider] = []
-                    continue
-                try:
-                    results[provider] = future.result()
-                except Exception as exc:  # noqa: BLE001 - one provider down != failure
-                    log(f"provider {name} failed: {exc}")
-                    results[provider] = []
+            # Wait for the first provider that actually FOUND something, then give
+            # the rest a short grace. A provider that errors or comes back empty
+            # must not start that clock: it used to, so one provider failing fast
+            # cut the healthy one off after 3 seconds ("No cached sources found").
+            deadline = time.monotonic() + self.search_timeout
+            waiting = set(futures)
+            while waiting:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                done, waiting = concurrent.futures.wait(
+                    waiting, timeout=left, return_when=concurrent.futures.FIRST_COMPLETED)
+                if any(self._collect(f, futures[f], results) for f in done) and waiting:
+                    done, waiting = concurrent.futures.wait(
+                        waiting, timeout=min(self.straggler_grace,
+                                             max(0, deadline - time.monotonic())))
+                    for future in done:
+                        self._collect(future, futures[future], results)
+                    break
+            for future in waiting:
+                self.failed = True
+                log(f"provider {futures[future].__class__.__name__} too slow - "
+                    "skipped so it can't block the others")
         finally:
             # Don't block on a still-running (stalled) provider request; let its
             # thread finish in the background — we already have our results.
@@ -99,3 +116,30 @@ def get_provider() -> Provider:
     # URL — it redirects straight to the TorBox CDN, whereas Comet proxies the
     # bytes through elfhosted, which is frequently slow/timing out.
     return MergedProvider([TorrentioProvider(key), CometProvider(key)])
+
+
+class SourcesUnreachable(Exception):
+    """Nothing found, but only because a provider errored or timed out."""
+
+
+RETRY_DELAY = 1.5
+
+
+def find(imdb_id, media_type, season=None, episode=None) -> list[Stream]:
+    """Search the configured provider(s), retrying once after a failed lookup.
+
+    [] means the providers answered and have nothing cached. SourcesUnreachable
+    means we can't tell, so the caller can say so instead of "not found"."""
+    for attempt in range(2):
+        if attempt:
+            time.sleep(RETRY_DELAY)
+        provider = get_provider()
+        try:
+            streams = provider.search(imdb_id, media_type, season, episode)
+            failed = getattr(provider, "failed", False)
+        except Exception as exc:  # noqa: BLE001 - single-provider mode raises directly
+            log(f"source search failed: {exc}")
+            streams, failed = [], True
+        if streams or not failed:
+            return streams
+    raise SourcesUnreachable()

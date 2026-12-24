@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window type="dialog">
+    <defaultcontrol always="true">100</defaultcontrol>
+    <coordinates>
+        <left>1500</left>
+        <top>850</top>
+    </coordinates>
+    <controls>
+        <control type="button" id="100">
+            <left>0</left>
+            <top>0</top>
+            <width>340</width>
+            <height>84</height>
+            <align>center</align>
+            <aligny>center</aligny>
+            <font>font13</font>
+            <textcolor>FFFFFFFF</textcolor>
+            <focusedcolor>FF10131A</focusedcolor>
+            <texturefocus colordiffuse="FFF4F1EA">torus-white.png</texturefocus>
+            <texturenofocus colordiffuse="CC10131A">torus-white.png</texturenofocus>
+            <label>$INFO[Window.Property(label)]</label>
+        </control>
+    </controls>
+</window>

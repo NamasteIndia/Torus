@@ -3,180 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Torus — TorBox Kodi Addon | native TorBox player for Kodi 21</title>
-<meta name="description" content="Torus is a free, native TorBox Kodi addon: browse movies &amp; TV, play instantly-cached TorBox sources in Kodi, and resume where you left off. No API key — link TorBox with a device code. Kodi 21 / CoreELEC.">
-<meta name="keywords" content="torbox kodi addon, torbox kodi, torbox addon, kodi torbox, torbox for kodi, torbox debrid kodi, kodi debrid addon, torbox stremio kodi, install torbox kodi">
-<meta name="author" content="Prateek Banga">
-<link rel="canonical" href="https://fanatic75.github.io/Torus/">
-
-<!-- Open Graph / Twitter: renders a rich card when the link is shared on Reddit, forums, Discord, X. -->
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Torus">
-<meta property="og:title" content="Torus — the TorBox Kodi addon">
-<meta property="og:description" content="A free, native TorBox addon for Kodi. Browse movies &amp; TV, play instantly-cached TorBox sources, resume where you left off. No API key to type.">
-<meta property="og:url" content="https://fanatic75.github.io/Torus/">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Torus — the TorBox Kodi addon">
-<meta name="twitter:description" content="A free, native TorBox addon for Kodi. Play instantly-cached TorBox sources and resume where you left off. No API key to type.">
-
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127909;</text></svg>">
-
-<!-- Structured data: helps Google show a rich result and helps LLMs (ChatGPT/Claude/Perplexity) parse what Torus is. -->
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Torus",
-  "alternateName": "TorBox Kodi Addon",
-  "applicationCategory": "MultimediaApplication",
-  "operatingSystem": "Kodi 21 (Omega), CoreELEC, LibreELEC, Android, Windows, Linux, macOS",
-  "description": "Torus is a native TorBox addon for Kodi. Browse movies and TV with keyless metadata, find instantly-playable TorBox-cached sources via Comet and Torrentio, play in Kodi's native player, and resume where you left off. No API key to type — TorBox is linked with a device code.",
-  "url": "https://fanatic75.github.io/Torus/",
-  "downloadUrl": "https://fanatic75.github.io/Torus/repository.torus/repository.torus-1.0.3.zip",
-  "softwareVersion": "1.3.2",
-  "license": "https://opensource.org/licenses/MIT",
-  "author": { "@type": "Person", "name": "Prateek Banga" },
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
-}
-</script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  "mainEntity": [
-    {
-      "@type": "Question",
-      "name": "Is there a TorBox addon for Kodi?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Yes. Torus is a free, open-source TorBox Kodi addon. You browse movies and TV inside Kodi, and Torus finds instantly-playable TorBox-cached sources and plays them in Kodi's native player." }
-    },
-    {
-      "@type": "Question",
-      "name": "How do I install TorBox on Kodi?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Enable Unknown sources in Kodi, add https://fanatic75.github.io/Torus/ as a file-manager source named Torus, install the repository zip from it, then install Torus from the Torus Repository. Open Torus and link your TorBox account with the device code." }
-    },
-    {
-      "@type": "Question",
-      "name": "Does the Torus TorBox addon need a TorBox API key?",
-      "acceptedAnswer": { "@type": "Answer", "text": "No API key typing. Torus links your TorBox account with a phone-approved device code, so there is nothing to enter on a TV remote. You do need a paid TorBox account." }
-    },
-    {
-      "@type": "Question",
-      "name": "What Kodi versions does the TorBox addon support?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Torus targets Kodi 21 (Omega) and is developed and tested on CoreELEC. It runs on any Kodi 21 platform." }
-    },
-    {
-      "@type": "Question",
-      "name": "Is Torus free?",
-      "acceptedAnswer": { "@type": "Answer", "text": "The Torus addon is free and open-source (MIT). It requires a paid TorBox account, which provides the cached sources it plays." }
-    }
-  ]
-}
-</script>
+<title>Torus for Kodi (NamasteIndia build): install</title>
+<meta name="description" content="Install the NamasteIndia build of Torus, a TorBox addon for Kodi 21, with skip intro, skip credits and a more dependable next episode.">
+<link rel="canonical" href="https://namasteindia.github.io/Torus/">
+<meta property="og:title" content="Torus for Kodi (NamasteIndia build)">
+<meta property="og:description" content="TorBox addon for Kodi 21 with skip intro, skip credits and a more dependable next episode.">
+<meta property="og:url" content="https://namasteindia.github.io/Torus/">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='10' fill='none' stroke='%23ffb454' stroke-width='7'/></svg>">
 <style>
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; background:#0d1117; color:#e6edf3; line-height:1.6; }
-.wrap { max-width:760px; margin:0 auto; padding:48px 20px 60px; }
-header { text-align:center; margin-bottom:34px; }
-h1 { font-size:2.6rem; margin:0 0 8px; letter-spacing:-.02em; background:linear-gradient(90deg,#7c9cff,#b98bff); -webkit-background-clip:text; background-clip:text; color:transparent; }
-.tag { color:#9aa7b4; font-size:1.05rem; margin:0; }
-.card { background:#161b22; border:1px solid #21262d; border-radius:14px; padding:22px 24px; margin:20px 0; }
-h2 { font-size:1.15rem; margin:0 0 14px; }
-.srcbox { display:flex; gap:10px; align-items:center; background:#0d1117; border:1px solid #30363d; border-radius:10px; padding:12px 14px; }
-.srcbox code { font-size:1.05rem; color:#a5d6ff; word-break:break-all; flex:1; }
-button.copy { background:#238636; color:#fff; border:0; border-radius:8px; padding:8px 14px; font-size:.9rem; cursor:pointer; white-space:nowrap; }
-button.copy:hover { background:#2ea043; }
-ol { padding-left:20px; margin:0; } li { margin:8px 0; }
-.dl { display:inline-block; margin:10px 10px 0 0; background:#21262d; border:1px solid #30363d; color:#e6edf3; text-decoration:none; padding:10px 16px; border-radius:8px; font-size:.95rem; }
-.dl:hover { border-color:#8b949e; }
-.feat { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
-.feat div { background:#0d1117; border:1px solid #21262d; border-radius:10px; padding:12px 14px; font-size:.92rem; color:#c9d1d9; }
-.faq h3 { font-size:1rem; margin:16px 0 4px; color:#e6edf3; }
-.faq p { margin:0 0 4px; color:#c9d1d9; font-size:.95rem; }
-footer { text-align:center; color:#6e7681; font-size:.85rem; margin-top:34px; }
-a { color:#7c9cff; }
-kbd { background:#21262d; border:1px solid #30363d; border-radius:5px; padding:1px 6px; font-size:.85em; }
+:root { color-scheme: dark; --bg:#13212b; --panel:#1b2d39; --line:#34495a; --text:#edf3f6; --soft:#a9bcc8; --amber:#ffb454; --teal:#5cc8b8; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:1.0625rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main, footer { max-width:44rem; margin:0 auto; padding:0 1.25rem; }
+main { padding-top:clamp(2.5rem,8vw,5rem); }
+h1 { font-size:clamp(2.1rem,8vw,3.4rem); line-height:1.08; letter-spacing:-.03em; margin:0 0 1rem; text-wrap:balance; }
+h2 { font-size:1.4rem; letter-spacing:-.01em; margin:3.5rem 0 1rem; }
+p { margin:0 0 1rem; max-width:62ch; }
+.soft { color:var(--soft); }
+a { color:var(--amber); text-underline-offset:.2em; }
+:focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+.address { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; background:var(--panel); border-radius:14px; padding:1rem 1.1rem; margin-top:1.75rem; }
+.address code { flex:1 1 16rem; font-size:1.1rem; overflow-wrap:anywhere; }
+button { font:inherit; font-weight:650; background:var(--amber); color:#1c1608; border:0; border-radius:9px; padding:.65rem 1.15rem; cursor:pointer; }
+code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+ol { padding-left:1.5rem; margin:0; } li { margin:0 0 .9rem; padding-left:.3rem; } li::marker { color:var(--amber); font-weight:700; }
+.bar { display:flex; height:2.5rem; border-radius:8px; overflow:hidden; margin:1.25rem 0 0; background:var(--panel); }
+.bar span { display:block; } .bar .skip { background:var(--amber); } .bar .ready { background:var(--teal); }
+dl { margin:1.25rem 0 0; } dt { font-weight:650; display:flex; align-items:center; gap:.6rem; } dd { margin:.15rem 0 1.1rem 1.6rem; color:var(--soft); }
+dt i { width:1rem; height:1rem; border-radius:4px; flex:none; }
+footer { margin-top:4rem; padding-top:1.5rem; padding-bottom:3rem; color:var(--soft); font-size:.95rem; }
+footer p { margin-bottom:.6rem; }
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <h1>Torus</h1>
-  <p class="tag">The <b>TorBox Kodi addon</b> — a native TorBox media browser for Kodi. Stremio-like, keyless, with local resume.</p>
-</header>
+<main>
+<h1>Torus for Kodi, NamasteIndia build</h1>
+<p class="soft">Browse films and shows and play them from your TorBox account. This build adds skip buttons and gets the next episode ready before the current one ends. Version 1.4.0, for Kodi 21.</p>
 
-<div class="card">
-  <h2>Add this source in Kodi</h2>
-  <div class="srcbox">
-    <code id="src">https://fanatic75.github.io/Torus/</code>
-    <button class="copy" onclick="navigator.clipboard.writeText(document.getElementById('src').textContent);this.textContent='Copied'">Copy</button>
-  </div>
+<div class="address">
+  <code id="src">https://namasteindia.github.io/Torus/</code>
+  <button type="button" id="copy">Copy address</button>
 </div>
 
-<div class="card">
-  <h2>Install the TorBox addon on Kodi (auto-updates)</h2>
-  <ol>
-    <li>Enable <kbd>Settings &#8594; System &#8594; Add-ons &#8594; Unknown sources</kbd>.</li>
-    <li><kbd>Settings &#8594; File manager &#8594; Add source</kbd> &#8594; paste the URL above &#8594; name it <b>Torus</b>.</li>
-    <li><kbd>Add-ons &#8594; Install from zip file &#8594; Torus &#8594; repository.torus</kbd> &#8594; the repository zip.</li>
-    <li><kbd>Add-ons &#8594; Install from repository &#8594; Torus Repository &#8594; Video add-ons &#8594; Torus &#8594; Install</kbd>.</li>
-    <li>Open Torus &#8594; <b>&#128279; Link your TorBox account</b> &#8594; approve the code at <b>tor.box/link</b>.</li>
-  </ol>
-  <div>
-    <a class="dl" href="repository.torus/repository.torus-1.0.3.zip">&#11015; repository zip</a>
-    <a class="dl" href="plugin.video.torus/plugin.video.torus-1.3.2.zip">&#11015; addon zip (v1.3.2)</a>
-  </div>
-</div>
+<h2>Install</h2>
+<ol>
+  <li>In Kodi, open Settings, then System, then Add-ons, and turn on <b>Unknown sources</b>.</li>
+  <li>Open Settings, then File manager, then <b>Add source</b>. Enter the address above and name it <b>Torus</b>.</li>
+  <li>Open Add-ons, then <b>Install from zip file</b>, then Torus, then <b>repository.torus.namasteindia</b>, and pick the zip.</li>
+  <li>Choose <b>Install from repository</b>, then <b>Torus Repository (NamasteIndia)</b>, then Video add-ons, then Torus.</li>
+  <li>Open Torus and choose <b>Link your TorBox account</b>. Approve the code on your phone. You need a paid TorBox plan.</li>
+</ol>
 
-<!-- Folder links so Kodi's file browser can navigate this source (hidden from humans). -->
-<div style="display:none">
-  <a href="repository.torus/">repository.torus/</a>
+<h2>Already have the original Torus?</h2>
+<p>Install this one over it. Your TorBox link, Continue Watching and My List are kept. Then uninstall the old “Torus Repository” so updates come only from here.</p>
+
+<h2>What happens during an episode</h2>
+<div class="bar" role="img" aria-label="Episode timeline: intro near the start, next episode prepared in the last ten minutes, credits at the end">
+  <span style="width:6%"></span><span class="skip" style="width:7%"></span><span style="width:61%"></span><span class="ready" style="width:19%"></span><span class="skip" style="width:7%"></span>
+</div>
+<dl>
+  <dt><i style="background:var(--amber)"></i>Intro, recap and credits</dt>
+  <dd>A button appears so you can skip. You can switch to automatic, or turn it off, in the addon’s Playback settings. It shows only for titles the community has timed.</dd>
+  <dt><i style="background:var(--teal)"></i>Last ten minutes</dt>
+  <dd>Torus finds sources for the next episode while you’re still watching, then checks that one opens before playing it.</dd>
+</dl>
+
+<h2>Direct downloads</h2>
+<p><a href="repository.torus.namasteindia/repository.torus.namasteindia-1.0.0.zip">Repository zip</a> (updates itself) or <a href="plugin.video.torus/plugin.video.torus-1.4.0.zip">addon zip, version 1.4.0</a> (no updates).</p>
+
+<!-- Kodi's file browser reads these folder links; keep the text equal to the href. -->
+<div hidden>
+  <a href="repository.torus.namasteindia/">repository.torus.namasteindia/</a>
   <a href="plugin.video.torus/">plugin.video.torus/</a>
 </div>
-
-<div class="card">
-  <h2>What the TorBox Kodi addon does</h2>
-  <div class="feat">
-    <div>Keyless discovery (Cinemeta)</div>
-    <div>TorBox device login &mdash; no typing</div>
-    <div>Comet + Torrentio, merged</div>
-    <div>TRaSH-tiered source ranking</div>
-    <div>Resume &amp; Continue Watching</div>
-    <div>TV Up Next</div>
-    <div>Local Watchlist</div>
-    <div>Works behind ISP DNS blocks</div>
-  </div>
-</div>
-
-<div class="card faq">
-  <h2>TorBox on Kodi — FAQ</h2>
-
-  <h3>Is there a TorBox addon for Kodi?</h3>
-  <p>Yes. <b>Torus</b> is a free, open-source TorBox Kodi addon. You browse movies and TV inside Kodi, and Torus finds instantly-playable TorBox-cached sources and plays them in Kodi's native player.</p>
-
-  <h3>How do I install TorBox on Kodi?</h3>
-  <p>Add <code>https://fanatic75.github.io/Torus/</code> as a file-manager source, install the repository zip, then install Torus from the Torus Repository (steps above). Link your TorBox account with the device code and you're done.</p>
-
-  <h3>Does it need a TorBox API key?</h3>
-  <p>No key typing. Torus links your TorBox account with a phone-approved device code — nothing to enter on a TV remote. You do need a <b>paid TorBox account</b>.</p>
-
-  <h3>What Kodi versions are supported?</h3>
-  <p>Kodi <b>21 (Omega)</b>, developed and tested on CoreELEC. It runs on any Kodi 21 platform.</p>
-
-  <h3>Is Torus free?</h3>
-  <p>Yes — the addon is free and open-source (MIT). It relies on your paid TorBox account for the cached sources it plays.</p>
-</div>
-
-<div class="card" style="text-align:center">
-  <h2>⭐ Enjoying Torus?</h2>
-  <p style="color:#c9d1d9; margin:0 0 16px">If Torus made your setup easier, a <b>star on GitHub</b> would genuinely make my day — and it helps more people discover the addon. Thank you! 🙏</p>
-  <a class="dl" href="https://github.com/fanatic75/Torus" style="background:#238636; border-color:#2ea043; color:#fff">⭐  Star Torus on GitHub</a>
-</div>
-
+</main>
 <footer>
-  Torus v1.3.2 &middot; the TorBox Kodi addon &middot; <a href="https://github.com/fanatic75/Torus">source on GitHub</a><br>
-  Requires a TorBox account. Hosts no content, ships no indexers.
+  <p>Based on <a href="https://github.com/fanatic75/Torus">Torus by Prateek Banga</a>, MIT licence. <a href="https://github.com/NamasteIndia/Torus">Source for this build</a>.</p>
+  <p>Skip times come from <a href="https://theintrodb.org">TheIntroDB</a> and <a href="https://introdb.app">IntroDB</a>.</p>
+  <p>Not affiliated with TorBox or Kodi. Torus hosts no content.</p>
 </footer>
-</div>
+<script>
+document.getElementById('copy').addEventListener('click', async e => {
+  const code = document.getElementById('src'), b = e.currentTarget;
+  try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren(code); b.textContent = 'Selected'; }
+  setTimeout(() => b.textContent = 'Copy address', 2000);
+});
+</script>
 </body>
 </html>

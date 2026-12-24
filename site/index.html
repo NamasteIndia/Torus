@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torus for Kodi (__OWNER__ build): install</title>
+<meta name="description" content="Install the __OWNER__ build of Torus, a TorBox addon for Kodi 21, with skip intro, skip credits and a more dependable next episode.">
+<link rel="canonical" href="__SOURCE_URL__">
+<meta property="og:title" content="Torus for Kodi (__OWNER__ build)">
+<meta property="og:description" content="TorBox addon for Kodi 21 with skip intro, skip credits and a more dependable next episode.">
+<meta property="og:url" content="__SOURCE_URL__">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='10' fill='none' stroke='%23ffb454' stroke-width='7'/></svg>">
+<style>
+:root { color-scheme: dark; --bg:#13212b; --panel:#1b2d39; --line:#34495a; --text:#edf3f6; --soft:#a9bcc8; --amber:#ffb454; --teal:#5cc8b8; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:1.0625rem/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+main, footer { max-width:44rem; margin:0 auto; padding:0 1.25rem; }
+main { padding-top:clamp(2.5rem,8vw,5rem); }
+h1 { font-size:clamp(2.1rem,8vw,3.4rem); line-height:1.08; letter-spacing:-.03em; margin:0 0 1rem; text-wrap:balance; }
+h2 { font-size:1.4rem; letter-spacing:-.01em; margin:3.5rem 0 1rem; }
+p { margin:0 0 1rem; max-width:62ch; }
+.soft { color:var(--soft); }
+a { color:var(--amber); text-underline-offset:.2em; }
+:focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+.address { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; background:var(--panel); border-radius:14px; padding:1rem 1.1rem; margin-top:1.75rem; }
+.address code { flex:1 1 16rem; font-size:1.1rem; overflow-wrap:anywhere; }
+button { font:inherit; font-weight:650; background:var(--amber); color:#1c1608; border:0; border-radius:9px; padding:.65rem 1.15rem; cursor:pointer; }
+code { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+ol { padding-left:1.5rem; margin:0; } li { margin:0 0 .9rem; padding-left:.3rem; } li::marker { color:var(--amber); font-weight:700; }
+.bar { display:flex; height:2.5rem; border-radius:8px; overflow:hidden; margin:1.25rem 0 0; background:var(--panel); }
+.bar span { display:block; } .bar .skip { background:var(--amber); } .bar .ready { background:var(--teal); }
+dl { margin:1.25rem 0 0; } dt { font-weight:650; display:flex; align-items:center; gap:.6rem; } dd { margin:.15rem 0 1.1rem 1.6rem; color:var(--soft); }
+dt i { width:1rem; height:1rem; border-radius:4px; flex:none; }
+footer { margin-top:4rem; padding-top:1.5rem; padding-bottom:3rem; color:var(--soft); font-size:.95rem; }
+footer p { margin-bottom:.6rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Torus for Kodi, __OWNER__ build</h1>
+<p class="soft">Browse films and shows and play them from your TorBox account. This build adds skip buttons and gets the next episode ready before the current one ends. Version __VERSION__, for Kodi 21.</p>
+
+<div class="address">
+  <code id="src">__SOURCE_URL__</code>
+  <button type="button" id="copy">Copy address</button>
+</div>
+
+<h2>Install</h2>
+<ol>
+  <li>In Kodi, open Settings, then System, then Add-ons, and turn on <b>Unknown sources</b>.</li>
+  <li>Open Settings, then File manager, then <b>Add source</b>. Enter the address above and name it <b>Torus</b>.</li>
+  <li>Open Add-ons, then <b>Install from zip file</b>, then Torus, then <b>__REPO__</b>, and pick the zip.</li>
+  <li>Choose <b>Install from repository</b>, then <b>__REPO_NAME__</b>, then Video add-ons, then Torus.</li>
+  <li>Open Torus and choose <b>Link your TorBox account</b>. Approve the code on your phone. You need a paid TorBox plan.</li>
+</ol>
+
+<h2>Already have the original Torus?</h2>
+<p>Install this one over it. Your TorBox link, Continue Watching and My List are kept. Then uninstall the old “Torus Repository” so updates come only from here.</p>
+
+<h2>What happens during an episode</h2>
+<div class="bar" role="img" aria-label="Episode timeline: intro near the start, next episode prepared in the last ten minutes, credits at the end">
+  <span style="width:6%"></span><span class="skip" style="width:7%"></span><span style="width:61%"></span><span class="ready" style="width:19%"></span><span class="skip" style="width:7%"></span>
+</div>
+<dl>
+  <dt><i style="background:var(--amber)"></i>Intro, recap and credits</dt>
+  <dd>A button appears so you can skip. You can switch to automatic, or turn it off, in the addon’s Playback settings. It shows only for titles the community has timed.</dd>
+  <dt><i style="background:var(--teal)"></i>Last ten minutes</dt>
+  <dd>Torus finds sources for the next episode while you’re still watching, then checks that one opens before playing it.</dd>
+</dl>
+
+<h2>Direct downloads</h2>
+<p><a href="__REPO_ZIP__">Repository zip</a> (updates itself) or <a href="__ADDON_ZIP__">addon zip, version __VERSION__</a> (no updates).</p>
+
+<!-- Kodi's file browser reads these folder links; keep the text equal to the href. -->
+<div hidden>
+  <a href="__REPO__/">__REPO__/</a>
+  <a href="__ADDON__/">__ADDON__/</a>
+</div>
+</main>
+<footer>
+  <p>Based on <a href="https://github.com/fanatic75/Torus">Torus by Prateek Banga</a>, MIT licence. <a href="__GH__">Source for this build</a>.</p>
+  <p>Skip times come from <a href="https://theintrodb.org">TheIntroDB</a> and <a href="https://introdb.app">IntroDB</a>.</p>
+  <p>Not affiliated with TorBox or Kodi. Torus hosts no content.</p>
+</footer>
+<script>
+document.getElementById('copy').addEventListener('click', async e => {
+  const code = document.getElementById('src'), b = e.currentTarget;
+  try { await navigator.clipboard.writeText(code.textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren(code); b.textContent = 'Selected'; }
+  setTimeout(() => b.textContent = 'Copy address', 2000);
+});
+</script>
+</body>
+</html>

@@ -31,6 +31,39 @@
             </group>
         </category>
 
+        <category id="playback" label="30030">
+            <group id="1">
+                <setting id="skip_intro" type="string" label="30031">
+                    <level>0</level>
+                    <default>ask</default>
+                    <constraints>
+                        <options>
+                            <option label="30033">ask</option>
+                            <option label="30034">auto</option>
+                            <option label="30035">off</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string">
+                        <heading>30031</heading>
+                    </control>
+                </setting>
+                <setting id="skip_credits" type="string" label="30032">
+                    <level>0</level>
+                    <default>ask</default>
+                    <constraints>
+                        <options>
+                            <option label="30033">ask</option>
+                            <option label="30034">auto</option>
+                            <option label="30035">off</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string">
+                        <heading>30032</heading>
+                    </control>
+                </setting>
+            </group>
+        </category>
+
         <category id="advanced" label="30003">
             <group id="1">
                 <setting id="image_proxy" type="boolean" label="30004">

@@ -5,9 +5,10 @@ to your TorBox account and play it directly. Uses the main TorBox API with the
 linked device-code token (Bearer). Playback links come from requestdl.
 """
 from __future__ import annotations
+from urllib.parse import urlencode
 
 from . import config
-from .http import get_json
+from .http import HttpError, get_json
 
 API = "https://api.torbox.app/v1/api"
 
@@ -54,3 +55,32 @@ def request_link(torrent_id, file_id) -> str:
         except Exception:  # noqa: BLE001 - try the next auth style
             continue
     return ""
+
+
+def stream_link(torrent_id, file_id) -> str:
+    """The URL to hand to the player for one cloud file, or "" on failure.
+
+    A plain requestdl link is a temporary CDN URL: TorBox only guarantees it for
+    about 3 hours, so a long pause followed by a seek or reconnect can fail. The
+    documented alternative is the permalink, the requestdl URL with redirect=true,
+    which issues a fresh CDN link on every open. We request a plain link first
+    purely to check that TorBox accepts the token and the file exists.
+    """
+    query = {"token": config.torbox_token(), "torrent_id": torrent_id, "file_id": file_id}
+    try:
+        if get_json(f"{API}/torrents/requestdl?{urlencode(query)}").get("data"):
+            return f"{API}/torrents/requestdl?{urlencode({**query, 'redirect': 'true'})}"
+    except Exception:  # noqa: BLE001 - fall through to the other auth style
+        pass
+    return request_link(torrent_id, file_id)
+
+
+def link_rejected() -> bool:
+    """True only when TorBox itself says the stored login is no longer valid."""
+    try:
+        get_json(f"{API}/user/me", headers=_bearer(), timeout=8)
+    except HttpError as exc:
+        return exc.status in (401, 403)
+    except Exception:  # noqa: BLE001
+        pass
+    return False
