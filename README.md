@@ -39,6 +39,8 @@ TorBox and a home-theater box (CoreELEC / AM6B+).
 - **Skip intro, recap and credits**, timed by the community (TheIntroDB, then IntroDB) or named in the
   file's own chapters. Untimed episodes still get a Next episode button for the last 40 seconds.
   Show a button, skip automatically, or turn it off.
+- **All of this for TorBox Cloud files too.** The title is worked out from the file name; the next
+  episode comes from your own library when it's there.
 - **English audio and SDH subtitles by default**, picked from the tracks inside the file. Both can be
   changed in settings, and a choice you make while watching is left alone.
 - **Resolution and size limits** for what auto-plays; bigger files stay available in Choose source.
