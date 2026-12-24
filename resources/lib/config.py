@@ -88,15 +88,46 @@ def provider() -> str:
     return get("provider", "both")
 
 
-def skip_mode(kind: str) -> str:
-    """"off", "ask" (show a button) or "auto", for kind "intro" or "credits"."""
+def _choice(key: str, allowed: tuple) -> str:
+    """A list setting; the first allowed value is the default."""
     value = ""
     if _ADDON is not None:
         # The service runs for the whole session; a fresh Addon object is what
         # makes a changed setting visible without restarting Kodi.
-        value = xbmcaddon.Addon("plugin.video.torus").getSetting(f"skip_{kind}")
-    value = value or _dev_config().get(f"skip_{kind}", "ask")
-    return value if value in ("off", "ask", "auto") else "ask"
+        value = xbmcaddon.Addon("plugin.video.torus").getSetting(key)
+    value = value or _dev_config().get(key, "")
+    return value if value in allowed else allowed[0]
+
+
+def skip_mode(kind: str) -> str:
+    """"off", "ask" (show a button) or "auto", for kind "intro" or "credits"."""
+    return _choice(f"skip_{kind}", ("ask", "auto", "off"))
+
+
+def skip_notice() -> bool:
+    return _choice("skip_notice", ("true", "false")) == "true"
+
+
+def audio_mode() -> str:
+    """"english", or "file" to keep whatever the file and Kodi choose."""
+    return _choice("audio_track", ("english", "file"))
+
+
+def subtitle_mode() -> str:
+    """"sdh" or "english" (regular) subtitles, "off", or "kodi" to not interfere."""
+    return _choice("subtitle_track", ("sdh", "english", "off", "kodi"))
+
+
+def max_resolution() -> int:
+    return int(_choice("max_resolution", ("2160", "1080", "720")))
+
+
+def max_size_gb() -> int:
+    """0 = no limit."""
+    try:
+        return max(0, int(get("max_size_gb", "0")))
+    except (TypeError, ValueError):
+        return 0
 
 
 def image_proxy() -> bool:

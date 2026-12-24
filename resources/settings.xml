@@ -28,11 +28,64 @@
                         <heading>30001</heading>
                     </control>
                 </setting>
+                <setting id="max_resolution" type="string" label="30050">
+                    <level>0</level>
+                    <default>2160</default>
+                    <constraints>
+                        <options>
+                            <option label="30051">2160</option>
+                            <option label="30052">1080</option>
+                            <option label="30053">720</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string">
+                        <heading>30050</heading>
+                    </control>
+                </setting>
+                <setting id="max_size_gb" type="integer" label="30054">
+                    <level>0</level>
+                    <default>0</default>
+                    <constraints>
+                        <minimum>0</minimum>
+                        <maximum>200</maximum>
+                    </constraints>
+                    <control type="edit" format="integer">
+                        <heading>30054</heading>
+                    </control>
+                </setting>
             </group>
         </category>
 
         <category id="playback" label="30030">
             <group id="1">
+                <setting id="audio_track" type="string" label="30040">
+                    <level>0</level>
+                    <default>english</default>
+                    <constraints>
+                        <options>
+                            <option label="30041">english</option>
+                            <option label="30042">file</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string">
+                        <heading>30040</heading>
+                    </control>
+                </setting>
+                <setting id="subtitle_track" type="string" label="30043">
+                    <level>0</level>
+                    <default>sdh</default>
+                    <constraints>
+                        <options>
+                            <option label="30044">sdh</option>
+                            <option label="30045">english</option>
+                            <option label="30035">off</option>
+                            <option label="30046">kodi</option>
+                        </options>
+                    </constraints>
+                    <control type="list" format="string">
+                        <heading>30043</heading>
+                    </control>
+                </setting>
                 <setting id="skip_intro" type="string" label="30031">
                     <level>0</level>
                     <default>ask</default>
@@ -60,6 +113,11 @@
                     <control type="list" format="string">
                         <heading>30032</heading>
                     </control>
+                </setting>
+                <setting id="skip_notice" type="boolean" label="30036">
+                    <level>0</level>
+                    <default>true</default>
+                    <control type="toggle"/>
                 </setting>
             </group>
         </category>

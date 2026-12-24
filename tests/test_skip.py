@@ -5,6 +5,7 @@ import pytest
 
 import service
 from resources.lib import segments
+from resources.lib.http import HttpError
 from resources.lib.segments import Segment
 
 INTRO, CREDITS = Segment("intro", 60, 90), Segment("credits", 2600, 3000)
@@ -20,7 +21,7 @@ def _serve(monkeypatch, tidb=None, introdb=None):
         urls.append(url)
         body = tidb if "theintrodb" in url else introdb
         if body is None:
-            raise RuntimeError("404")
+            raise HttpError("404", 404)
         return body
     monkeypatch.setattr(segments, "get_json", get)
     return urls
@@ -41,7 +42,7 @@ def test_second_database_fills_gaps_only(monkeypatch):
     assert "duration_ms=3000000" in urls[0] and "season=1" in urls[1]
 
 
-def test_untimed_title_or_outage_is_just_empty(monkeypatch):
+def test_untimed_title_is_empty(monkeypatch):
     _serve(monkeypatch)
     assert segments.fetch("tt0903747", "movie", 0, 0, 7000) == []
     assert segments.fetch("nope", "movie", 0, 0, 7000) == []
@@ -135,3 +136,52 @@ def test_last_item_stops_after_credits(kodi, player):
 
 def test_identity_is_not_left_for_other_addons(kodi, player):
     assert service.PLAYING_PROP not in kodi.win
+
+
+# --- nobody has timed it -----------------------------------------------------
+def test_outage_is_told_apart_from_untimed(monkeypatch):
+    monkeypatch.setattr(segments, "get_json", lambda *a, **k: (_ for _ in ()).throw(HttpError("x", 503)))
+    with pytest.raises(segments.Unreachable):
+        segments.fetch("tt0903747", "movie", 0, 0, 7000)
+
+
+BOUNDS = "0,2,2,5,5,95"   # Kodi omits the 4th and last chapter
+
+
+@pytest.mark.parametrize("name,number,pos,want", [
+    ("Intro", "02", 70, Segment("intro", 60, 150)),
+    ("Opening Credits", "02", 70, Segment("intro", 60, 150)),
+    ("Previously On", "02", 70, Segment("recap", 60, 150)),
+    ("End Credits", "04", 2900, Segment("credits", 2850, 3000)),
+    ("Intro", "02", 55, None),                  # buffering ahead, not on screen yet
+    ("Chapter 02", "02", 70, None), ("Credits", "02", 70, None), ("", "", 70, None)])
+def test_chapter_names(name, number, pos, want):
+    assert segments.from_chapter(name, number, BOUNDS, pos, 3000) == want
+
+
+def test_chapter_bounds_missing_or_garbled():
+    assert segments.from_chapter("Intro", "02", "", 70, 3000) is None
+    assert segments.from_chapter("Intro", "02", "a,b", 70, 3000) is None
+
+
+def test_untimed_episode_uses_chapters_then_end_button(kodi, player, monkeypatch):
+    player.segments = []
+    labels = {"Player.ChapterName": "Intro", "Player.Chapter": "02", "Player.Chapters": "0,2,2,5"}
+    monkeypatch.setattr(service.xbmc, "getInfoLabel", lambda k: labels.get(k, ""))
+    player.at(70)
+    player.button.onClick(100)
+    assert kodi.player["seeks"] == [150]
+    labels.clear()
+    player.at(2950)
+    assert player.button is None
+    player.at(2965)
+    assert player.button.getProperty("label") == "Next episode"
+    player.button.onClick(100)
+    assert kodi.player["next"] == 1
+
+
+def test_estimated_credits_are_never_skipped_automatically(kodi, player, monkeypatch):
+    player.segments = []
+    _mode(monkeypatch, "auto")
+    player.at(2965)
+    assert kodi.player["next"] == 0

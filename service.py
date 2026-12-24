@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 import xbmc
 import xbmcgui
 
-from resources.lib import cinemeta, config, db, providers, segments, source_cache
+from resources.lib import cinemeta, config, db, providers, segments, source_cache, tracks
 from resources.lib.kodi.skip_button import SkipButton
 
 PLAYING_PROP = "torus.playing"
@@ -28,8 +28,17 @@ PREFETCH_REMAINING = 600  # look up the next episode when this much is left...
 PREFETCH_RATIO = 0.8      # ...or this much has been watched
 PREFETCH_RETRY = 60       # wait between attempts if that lookup fails
 PREFETCH_ATTEMPTS = 3
+TRACK_ATTEMPTS = 5        # ticks to wait for Kodi to list the file's tracks
 BUTTON_SECONDS = 12       # how long the skip button stays up
+END_BUTTON = 40           # credits untimed: offer "Next episode" this close to the end
 LABELS = {"intro": "Skip intro", "recap": "Skip recap", "credits": "Skip credits"}
+
+
+def _rpc(method, **params):
+    """One JSON-RPC call to Kodi; its result, or None on any error."""
+    reply = xbmc.executeJSONRPC(json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
+    return json.loads(reply).get("result")
 
 
 def _background(target, *args) -> None:
@@ -50,12 +59,15 @@ class TorusPlayer(xbmc.Player):
     def _reset_item(self):
         """Forget everything that belongs to the previous item."""
         self._hide_button()
+        self.started = False       # Kodi has the file open and knows its duration
         self.segments = []
+        self.segments_known = False  # lookup finished, with or without a result
         self.handled = set()       # segments already skipped or declined
         self.leaving = False       # credits skipped; don't re-save a resume point
         self.next_ep = None        # looked up in the background
         self.next_known = False
         self.lookup_started = False
+        self.track_tries = 0       # -1 once tracks are set
         self.prefetch_tries = 0
         self.prefetch_done = False
         self.prefetch_at = 0.0
@@ -152,14 +164,21 @@ class TorusPlayer(xbmc.Player):
         self.name, self.poster = "", ""
         self.advanced = False
         self.last_ratio = 0.0
+        self.started = True
         if self.identity:
-            # Fetch title/poster once so Continue Watching renders without extra calls.
-            try:
-                meta = cinemeta.meta(self.identity["mtype"], self.identity["imdb"])
-                self.name = meta.get("name", "")
-                self.poster = cinemeta.image(meta.get("poster"))
-            except Exception as exc:  # noqa: BLE001 - metadata is best-effort
-                xbmc.log(f"[Torus] resume meta lookup failed: {exc}", xbmc.LOGDEBUG)
+            # In the background: a slow reply must not hold up the skip button.
+            _background(self._load_name, self.identity)
+
+    def _load_name(self, identity):
+        """Title/poster once, so Continue Watching renders without extra calls."""
+        try:
+            meta = cinemeta.meta(identity["mtype"], identity["imdb"])
+        except Exception as exc:  # noqa: BLE001 - metadata is best-effort
+            xbmc.log(f"[Torus] resume meta lookup failed: {exc}", xbmc.LOGDEBUG)
+            return
+        if self.identity is identity:
+            self.name = meta.get("name", "")
+            self.poster = cinemeta.image(meta.get("poster"))
 
     def save(self):
         if not self.identity or self.leaving:
@@ -205,7 +224,7 @@ class TorusPlayer(xbmc.Player):
     # --- once a second while playing -------------------------------------------
     def tick(self):
         identity = self.identity
-        if not identity:
+        if not identity or not self.started:
             return
         try:
             position, duration = self.getTime(), self.getTotalTime()
@@ -214,22 +233,64 @@ class TorusPlayer(xbmc.Player):
         if duration <= 0:
             return
         self.last_ratio = position / duration
+        if 0 <= self.track_tries < TRACK_ATTEMPTS:
+            self._choose_tracks()
         if not self.lookup_started:
             self.lookup_started = True
             _background(self._lookup, identity, duration)
         if time.monotonic() - self.last_save >= SAVE_EVERY:
             self.save()
         self._maybe_prefetch(identity, position, duration)
-        self._skip_tick(position)
+        self._skip_tick(position, duration)
+
+    def _choose_tracks(self):
+        """Switch to the preferred audio and subtitles, once per item, so a choice
+        made by hand during playback is never overridden."""
+        self.track_tries += 1
+        audio, subs = config.audio_mode(), config.subtitle_mode()
+        player = next((p["playerid"] for p in _rpc("Player.GetActivePlayers") or []
+                       if p.get("type") == "video"), None)
+        if player is None:
+            return
+        info = _rpc("Player.GetProperties", playerid=player, properties=[
+            "audiostreams", "currentaudiostream", "subtitles"]) or {}
+        if not info.get("audiostreams"):
+            return  # not listed yet; try again on the next tick
+        if not info.get("subtitles") and subs in ("sdh", "english") \
+                and self.track_tries < TRACK_ATTEMPTS:
+            return
+        self.track_tries = -1
+        if audio == "english":
+            index = tracks.pick_audio(info["audiostreams"], info.get("currentaudiostream"))
+            if index is not None:
+                _rpc("Player.SetAudioStream", playerid=player, stream=index)
+        if subs == "off":
+            _rpc("Player.SetSubtitle", playerid=player, subtitle="off")
+        elif subs != "kodi":
+            index = tracks.pick_subtitle(info.get("subtitles"), subs == "sdh")
+            if index is not None:
+                _rpc("Player.SetSubtitle", playerid=player, subtitle=index, enable=True)
 
     def _lookup(self, identity, duration):
         """Background: skip times, and which episode comes next."""
         if config.skip_mode("intro") != "off" or config.skip_mode("credits") != "off":
-            found = segments.fetch(identity["imdb"], identity["mtype"],
-                                   identity.get("season", 0), identity.get("episode", 0),
-                                   duration)
+            found, notice = [], ""
+            try:
+                found = segments.fetch(identity["imdb"], identity["mtype"],
+                                       identity.get("season", 0), identity.get("episode", 0),
+                                       duration)
+                if not found:
+                    notice = "Nobody has timed this one yet"
+            except segments.Unreachable:
+                notice = "Couldn't reach the skip-time databases"
+            xbmc.log("[Torus] skip times: " + (", ".join(
+                f"{s.kind} {s.start:.0f}-{s.end:.0f}s" for s in found) or notice), xbmc.LOGINFO)
             if self.identity is identity:
                 self.segments = found
+                self.segments_known = True
+                if notice and config.skip_notice():
+                    xbmcgui.Dialog().notification("Torus: no skip times", notice,
+                                                  xbmcgui.NOTIFICATION_INFO, 4000, False)
         if identity.get("mtype") == "series":
             nxt = cinemeta.next_episode(identity["imdb"], identity.get("season", 0),
                                         identity.get("episode", 0))
@@ -267,14 +328,33 @@ class TorusPlayer(xbmc.Player):
         if button:
             button.close()
 
-    def _skip_tick(self, position):
+    def _current_segment(self, position, duration):
+        """What could be skipped right now: timed by the community, else named by
+        the file's own chapters, else (series) an estimate near the very end."""
+        for seg in self.segments:
+            if seg.start <= position < seg.end - 3:
+                return seg
+        known = {s.kind for s in self.segments}
+        chapter = segments.from_chapter(
+            *(xbmc.getInfoLabel(f"Player.{label}") for label in
+              ("ChapterName", "Chapter", "Chapters")), position, duration)
+        if chapter and chapter.kind not in known:
+            return chapter if position < chapter.end - 3 else None
+        if self.segments_known and "credits" not in known and self._has_next() \
+                and duration - END_BUTTON <= position < duration - 3 \
+                and config.skip_mode("credits") == "ask":  # a guess is never skipped unasked
+            return segments.Segment("credits", duration - END_BUTTON, duration)
+        return None
+
+    def _skip_tick(self, position, duration):
         for seg in list(self.handled):
             if position < seg.start - 5:  # rewound to before it: offer it again
                 self.handled.discard(seg)
-        current = next((s for s in self.segments
-                        if s.start <= position < s.end - 3 and s not in self.handled), None)
+        current = self._current_segment(position, duration)
+        if current in self.handled:
+            current = None
         if self.button:
-            if self.button.segment is current and time.monotonic() < self.button.until \
+            if self.button.segment == current and time.monotonic() < self.button.until \
                     and not self.button.dismissed:
                 return
             self.handled.add(self.button.segment)
