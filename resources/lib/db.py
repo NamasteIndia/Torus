@@ -47,6 +47,8 @@ def _connect() -> sqlite3.Connection:
             added_at INTEGER
         )
     """)
+    # Release last played per show, so the next episode keeps the same look and sound.
+    conn.execute("CREATE TABLE IF NOT EXISTS last_release (imdb TEXT PRIMARY KEY, release TEXT)")
     # Custom folders for My List. A watchlist row's folder_id is NULL = root
     # (top level); an integer references folders.id. Movies and shows both allowed.
     conn.execute("""
@@ -141,6 +143,24 @@ def clear_progress(imdb, season=0, episode=0) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def set_last_release(imdb, release) -> None:
+    conn = _connect()
+    try:
+        conn.execute("INSERT OR REPLACE INTO last_release VALUES (?, ?)", (imdb, release))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def last_release(imdb) -> str:
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT release FROM last_release WHERE imdb=?", (imdb,)).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row else ""
 
 
 # --- watchlist -------------------------------------------------------------

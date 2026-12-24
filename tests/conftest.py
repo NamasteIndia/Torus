@@ -49,6 +49,8 @@ _xbmc = _stub("xbmc")
 _xbmc.LOGDEBUG, _xbmc.LOGINFO, _xbmc.LOGWARNING, _xbmc.LOGERROR = 0, 1, 2, 3
 _xbmc.log = lambda *a, **k: None
 _xbmc.executebuiltin = lambda *a, **k: None
+_xbmc.getInfoLabel = lambda *a: ""
+_xbmc.executeJSONRPC = lambda *a: "{}"
 _xbmc.sleep = lambda *a, **k: None
 _xbmc.PLAYLIST_VIDEO = 1
 

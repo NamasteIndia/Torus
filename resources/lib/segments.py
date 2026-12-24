@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
-from .http import get_json, log
+from .http import HttpError, get_json, log
 
 THEINTRODB = "https://api.theintrodb.org/v4/media"
 INTRODB = "https://api.introdb.app/segments"
@@ -23,6 +23,46 @@ class Segment:
     kind: str      # "intro" | "recap" | "credits"
     start: float
     end: float
+
+
+class Unreachable(Exception):
+    """No database answered, so "nobody has timed this" can't be concluded."""
+
+
+_CHAPTER_KINDS = (  # order matters: "opening credits" is an intro, not credits
+    ("recap", re.compile(r"\b(recap|previously)\b", re.IGNORECASE)),
+    ("intro", re.compile(r"\b(intro|introduction|opening|op|main titles?|title (?:sequence|card|credits)|"
+                         r"titles)\b", re.IGNORECASE)),
+    ("credits", re.compile(r"\b(credits?|outro|ending|ed)\b", re.IGNORECASE)),
+)
+
+
+def from_chapter(name: str, number: str, bounds: str, position: float,
+                 duration: float) -> Segment | None:
+    """The chapter being played, if its name says it's a skippable part.
+
+    Many WEB-DL files carry chapters called "Intro" and "Credits". The arguments
+    are Kodi's Player.ChapterName, .Chapter and .Chapters. Two quirks: name and
+    number belong to the chapter being BUFFERED, seconds ahead of the picture, so
+    the position is checked against that chapter's own bounds; and .Chapters
+    ("start,end,start,end,..." in percent) leaves out the last chapter."""
+    kind = next((k for k, pattern in _CHAPTER_KINDS if pattern.search(name or "")), None)
+    if not kind or duration <= 0:
+        return None
+    try:
+        index = int(number) - 1
+        points = [float(p) * duration / 100 for p in bounds.split(",") if p.strip()]
+    except ValueError:
+        return None
+    pairs = list(zip(points[::2], points[1::2]))
+    if pairs and index == len(pairs):
+        pairs.append((pairs[-1][1], duration))
+    if not 0 <= index < len(pairs):
+        return None
+    start, end = pairs[index]
+    if start <= position < end and _plausible(kind, start, end, duration):
+        return Segment(kind, start, end)
+    return None
 
 
 def _query(imdb, mtype, season, episode, **extra) -> str:
@@ -66,20 +106,27 @@ def _plausible(kind, start, end, duration) -> bool:
 
 
 def fetch(imdb, mtype, season, episode, duration) -> list[Segment]:
-    """Segments in play order; [] when nobody has timed this title yet."""
+    """Segments in play order; [] when nobody has timed this title yet.
+
+    Raises Unreachable if nothing was found and no database answered."""
     if not re.fullmatch(r"tt\d{7,8}", imdb or "") or duration <= 0:
         return []
     found: list[Segment] = []
+    answered = False
     for source in (_from_theintrodb, _from_introdb):
         have = {s.kind for s in found}
         if {"intro", "credits"} <= have:
             break
         try:
             rows = source(imdb, mtype, season, episode, duration)
+            answered = True
         except Exception as exc:  # noqa: BLE001 - 404 = not timed yet; never fatal
             log(f"skip times: {exc}")
+            answered = answered or (isinstance(exc, HttpError) and exc.status in (400, 404))
             continue
         for kind, start, end in rows:
             if kind not in have and _plausible(kind, start, end, duration):
                 found.append(Segment(kind, start, min(end, duration)))
+    if not found and not answered:
+        raise Unreachable()
     return sorted(found, key=lambda s: s.start)

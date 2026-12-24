@@ -16,6 +16,12 @@ from .http import get_json
 
 BASE = "https://v3-cinemeta.strem.io"
 
+# From Cinemeta's manifest.
+GENRES = ["Action", "Adventure", "Animation", "Biography", "Comedy", "Crime", "Documentary",
+          "Drama", "Family", "Fantasy", "History", "Horror", "Mystery", "Romance", "Sci-Fi",
+          "Sport", "Thriller", "War", "Western"]
+SERIES_GENRES = ["Reality-TV", "Talk-Show", "Game-Show"]
+
 
 def catalog(media_type: str, cat_id: str, search: str | None = None,
             genre: str | None = None, skip: int = 0) -> list[dict]:

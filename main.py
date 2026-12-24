@@ -23,6 +23,7 @@ import xbmcplugin
 from resources.lib import auth, cinemeta, config, db, providers, ranking, release_groups, source_cache, torbox
 from resources.lib.http import HttpError, log, probe
 from resources.lib.kodi import listing
+from resources.lib.providers.base import Stream
 
 PLAYING_PROP = "torus.playing"
 # Grab-and-place reorder state: the currently "grabbed" My List entry, as a
@@ -94,7 +95,14 @@ def menu(mtype: str) -> None:
     add_directory("Popular", "catalog", mtype=mtype, cat="top")
     add_directory("Top Rated", "catalog", mtype=mtype, cat="imdbRating")
     add_directory("New", "catalog", mtype=mtype, cat="year")
+    add_directory("Genres", "genres", mtype=mtype)
     add_directory("Search", "search", mtype=mtype)
+    finish()
+
+
+def genres(mtype: str) -> None:
+    for genre in cinemeta.GENRES + (cinemeta.SERIES_GENRES if mtype == "series" else []):
+        add_directory(genre, "catalog", mtype=mtype, cat="top", genre=genre)
     finish()
 
 
@@ -105,7 +113,7 @@ def search_menu() -> None:
 
 
 # --- catalogs + search -----------------------------------------------------
-def _render(mtype: str, metas: list) -> None:
+def _render(mtype: str, metas: list, next_page: dict | None = None) -> None:
     watchlisted = db.watchlist_ids()
     for meta in metas:
         imdb = meta.get("id") or meta.get("imdb_id")
@@ -116,11 +124,21 @@ def _render(mtype: str, metas: list) -> None:
             _watchlist_ctx(imdb, mtype, meta.get("name", ""), meta.get("poster", ""),
                            imdb in watchlisted))
         add_item(item, True, action="detail", imdb=imdb, mtype=mtype)
+    if next_page:
+        add_directory("Next page  ›", "catalog", **next_page)
     finish("movies" if mtype == "movie" else "tvshows")
 
 
-def catalog(mtype: str, cat: str) -> None:
-    _render(mtype, cinemeta.catalog(mtype, cat))
+def catalog(mtype: str, cat: str, genre: str = "", skip: int = 0) -> None:
+    metas = cinemeta.catalog(mtype, cat, genre=genre or None, skip=skip)
+    following = None
+    if metas:  # Cinemeta doesn't say which page is last; an empty one ends it
+        following = {"mtype": mtype, "cat": cat, "skip": skip + len(metas)}
+        if genre:
+            following["genre"] = genre
+    elif skip:
+        notify("No more titles")
+    _render(mtype, metas, following)
 
 
 def search(mtype: str) -> None:
@@ -337,7 +355,9 @@ def _resolve_ranked(imdb, mtype, season_number, episode_number, expected=""):
             streams = source_cache.load(imdb, season_number, episode_number, source_cache.STALE)
             if not streams:
                 raise
-    return ranking.rank(streams, expected=expected, series=(mtype == "series"))
+    previous = db.last_release(imdb) if mtype == "series" else ""
+    return ranking.rank(streams, expected=expected, series=(mtype == "series"),
+                        previous=previous)
 
 
 def _notify_no_sources(unreachable=False) -> None:
@@ -944,6 +964,11 @@ def play(imdb="", mtype="movie", season_number=0, episode_number=0, url=None,
             item.setProperty("ResumeTime", str(resume_at))
             item.setProperty("TotalTime", str(duration))
 
+    if imdb and mtype == "series":
+        release = ranking.release_key(Stream(title=title, url="", quality=quality))
+        if release:
+            db.set_last_release(imdb, release)
+
     if imdb:  # tell the service what's playing so it can persist progress + source url
         state = {
             "imdb": imdb, "mtype": mtype,
@@ -1039,7 +1064,10 @@ def router(query_string: str) -> None:
     elif action == "search_menu":
         search_menu()
     elif action == "catalog":
-        catalog(params["mtype"], params["cat"])
+        catalog(params["mtype"], params["cat"], params.get("genre", ""),
+                int(params.get("skip") or 0))
+    elif action == "genres":
+        genres(params["mtype"])
     elif action == "search":
         search(params["mtype"])
     elif action == "detail":

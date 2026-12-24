@@ -70,3 +70,55 @@ msgstr ""
 msgctxt "#30035"
 msgid "Off"
 msgstr ""
+
+msgctxt "#30040"
+msgid "Audio"
+msgstr ""
+
+msgctxt "#30041"
+msgid "English"
+msgstr ""
+
+msgctxt "#30042"
+msgid "File's default"
+msgstr ""
+
+msgctxt "#30043"
+msgid "Subtitles"
+msgstr ""
+
+msgctxt "#30044"
+msgid "English SDH"
+msgstr ""
+
+msgctxt "#30045"
+msgid "English (regular)"
+msgstr ""
+
+msgctxt "#30046"
+msgid "Use Kodi's own setting"
+msgstr ""
+
+msgctxt "#30050"
+msgid "Highest resolution to auto-play"
+msgstr ""
+
+msgctxt "#30051"
+msgid "4K"
+msgstr ""
+
+msgctxt "#30052"
+msgid "1080p"
+msgstr ""
+
+msgctxt "#30053"
+msgid "720p"
+msgstr ""
+
+msgctxt "#30054"
+msgid "Largest file to auto-play, in GB (0 = no limit)"
+msgstr ""
+
+msgctxt "#30036"
+msgid "Tell me when a title has no skip times"
+msgstr ""

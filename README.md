@@ -36,8 +36,14 @@ TorBox and a home-theater box (CoreELEC / AM6B+).
   rotating out of cache. Resume reuses the exact source for a fast, position-accurate restart.
 - **TV Up Next.** Finishing an episode advances the show in Continue Watching to the next episode
   (across season boundaries), and offers a "Play next?" prompt as each episode ends.
-- **Skip intro, recap and credits** for titles timed by the community (TheIntroDB, then IntroDB).
+- **Skip intro, recap and credits**, timed by the community (TheIntroDB, then IntroDB) or named in the
+  file's own chapters. Untimed episodes still get a Next episode button for the last 40 seconds.
   Show a button, skip automatically, or turn it off.
+- **English audio and SDH subtitles by default**, picked from the tracks inside the file. Both can be
+  changed in settings, and a choice you make while watching is left alone.
+- **Resolution and size limits** for what auto-plays; bigger files stay available in Choose source.
+- **Same release across a season** when it's available, so picture and sound stay consistent.
+- **Genres and further pages** in the catalogs.
 - **Next episode prepared early.** Sources are looked up during the last ten minutes, and links are
   checked before Kodi gets them.
 - **Works behind ISP DNS blocks** (e.g. Jio/Airtel blocking metadata hosts in India) with zero
