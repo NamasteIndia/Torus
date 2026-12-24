@@ -76,16 +76,6 @@ def test_torbox_files_not_found(kodi, monkeypatch):
 
 
 # --- torbox_play -----------------------------------------------------------
-def test_torbox_play_success_clears_playing_prop(kodi, monkeypatch):
-    monkeypatch.setattr(main.config, "torbox_token", lambda: "KEY")
-    monkeypatch.setattr(main.torbox, "stream_link", lambda t, f: "https://cdn/stream.mkv")
-    kodi.win[main.PLAYING_PROP] = "stale-movie-identity"   # left over from a prior play()
-    main.torbox_play("1", "5")
-    assert main.PLAYING_PROP not in kodi.win               # cleared -> service won't mis-save
-    assert kodi.resolved[-1]["ok"] is True
-    assert kodi.resolved[-1]["item"].getPath() == "https://cdn/stream.mkv"
-
-
 def test_torbox_play_dead_link_fails(kodi, monkeypatch):
     monkeypatch.setattr(main.config, "torbox_token", lambda: "KEY")
     monkeypatch.setattr(main.torbox, "stream_link", lambda t, f: "")

@@ -21,6 +21,7 @@ from resources.lib import cinemeta, config, db, providers, segments, source_cach
 from resources.lib.kodi.skip_button import SkipButton
 
 PLAYING_PROP = "torus.playing"
+NEXT_PROP = "torus.next"
 HOME = 10000  # Kodi Home window; properties here persist for the session.
 
 SAVE_EVERY = 15           # seconds between resume-point writes
@@ -171,6 +172,8 @@ class TorusPlayer(xbmc.Player):
 
     def _load_name(self, identity):
         """Title/poster once, so Continue Watching renders without extra calls."""
+        if identity["imdb"].startswith("cloud:"):
+            return  # a cloud file whose title wasn't recognised
         try:
             meta = cinemeta.meta(identity["mtype"], identity["imdb"])
         except Exception as exc:  # noqa: BLE001 - metadata is best-effort
@@ -235,6 +238,7 @@ class TorusPlayer(xbmc.Player):
         self.last_ratio = position / duration
         if 0 <= self.track_tries < TRACK_ATTEMPTS:
             self._choose_tracks()
+        self._ensure_next_queued()
         if not self.lookup_started:
             self.lookup_started = True
             _background(self._lookup, identity, duration)
@@ -242,6 +246,23 @@ class TorusPlayer(xbmc.Player):
             self.save()
         self._maybe_prefetch(identity, position, duration)
         self._skip_tick(position, duration)
+
+    @staticmethod
+    def _ensure_next_queued():
+        """Put back the next episode if Kodi dropped it while opening this one."""
+        window = xbmcgui.Window(HOME)
+        raw = window.getProperty(NEXT_PROP)
+        if not raw:
+            return
+        window.clearProperty(NEXT_PROP)
+        following = json.loads(raw)
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        if any(playlist[i].getPath() == following["url"] for i in range(len(playlist))):
+            return
+        item = xbmcgui.ListItem(label=following["label"])
+        item.setProperty("IsPlayable", "true")
+        playlist.add(following["url"], item)
+        xbmc.log("[Torus] next episode re-queued", xbmc.LOGINFO)
 
     def _choose_tracks(self):
         """Switch to the preferred audio and subtitles, once per item, so a choice
@@ -280,7 +301,9 @@ class TorusPlayer(xbmc.Player):
                                        identity.get("season", 0), identity.get("episode", 0),
                                        duration)
                 if not found:
-                    notice = "Nobody has timed this one yet"
+                    notice = ("Couldn't tell which title this file is"
+                              if identity["imdb"].startswith("cloud:")
+                              else "Nobody has timed this one yet")
             except segments.Unreachable:
                 notice = "Couldn't reach the skip-time databases"
             xbmc.log("[Torus] skip times: " + (", ".join(
@@ -305,9 +328,19 @@ class TorusPlayer(xbmc.Player):
             return
         if self.prefetch_tries >= PREFETCH_ATTEMPTS or time.monotonic() < self.prefetch_at:
             return
+        if self._next_is_cloud():  # already in the library, nothing to search for
+            self.prefetch_done = True
+            return
         self.prefetch_tries += 1
         self.prefetch_at = time.monotonic() + PREFETCH_RETRY
         _background(self._prefetch, identity)
+
+    @staticmethod
+    def _next_is_cloud() -> bool:
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        following = playlist.getposition() + 1
+        return 0 < following < len(playlist) \
+            and "action=torbox_play" in playlist[following].getPath()
 
     def _prefetch(self, identity):
         try:

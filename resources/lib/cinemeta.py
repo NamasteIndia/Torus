@@ -24,7 +24,7 @@ SERIES_GENRES = ["Reality-TV", "Talk-Show", "Game-Show"]
 
 
 def catalog(media_type: str, cat_id: str, search: str | None = None,
-            genre: str | None = None, skip: int = 0) -> list[dict]:
+            genre: str | None = None, skip: int = 0, timeout: int = 20) -> list[dict]:
     path = f"/catalog/{media_type}/{cat_id}"
     extras = []
     if search:
@@ -35,7 +35,7 @@ def catalog(media_type: str, cat_id: str, search: str | None = None,
         extras.append(f"skip={skip}")
     if extras:
         path += "/" + "&".join(extras)
-    return get_json(f"{BASE}{path}.json").get("metas", [])
+    return get_json(f"{BASE}{path}.json", timeout=timeout).get("metas", [])
 
 
 def meta(media_type: str, imdb_id: str) -> dict:

@@ -49,6 +49,8 @@ def _connect() -> sqlite3.Connection:
     """)
     # Release last played per show, so the next episode keeps the same look and sound.
     conn.execute("CREATE TABLE IF NOT EXISTS last_release (imdb TEXT PRIMARY KEY, release TEXT)")
+    # Titles worked out from TorBox Cloud file names, so each is looked up once.
+    conn.execute("CREATE TABLE IF NOT EXISTS cloud_titles (name TEXT PRIMARY KEY, imdb TEXT)")
     # Custom folders for My List. A watchlist row's folder_id is NULL = root
     # (top level); an integer references folders.id. Movies and shows both allowed.
     conn.execute("""
@@ -152,6 +154,24 @@ def set_last_release(imdb, release) -> None:
         conn.commit()
     finally:
         conn.close()
+
+
+def set_cloud_title(name, imdb) -> None:
+    conn = _connect()
+    try:
+        conn.execute("INSERT OR REPLACE INTO cloud_titles VALUES (?, ?)", (name, imdb))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def cloud_title(name) -> str:
+    conn = _connect()
+    try:
+        row = conn.execute("SELECT imdb FROM cloud_titles WHERE name=?", (name,)).fetchone()
+    finally:
+        conn.close()
+    return row[0] if row else ""
 
 
 def last_release(imdb) -> str:
@@ -489,11 +509,13 @@ def list_continue(limit=40) -> list[dict]:
     conn = _connect()
     try:
         # One entry per title (imdb): the most-recently-watched episode/movie that
-        # isn't effectively finished, plus any queued "next up".
+        # isn't effectively finished, plus any queued "next up". Cloud files with no
+        # known title ("cloud:...") resume from the cloud list but aren't shown here.
         rows = conn.execute("""
             SELECT imdb, mtype, season, episode, position, duration, name, poster, nextup
             FROM progress p
-            WHERE (nextup = 1 OR (duration > 0 AND (position / duration) < 0.95))
+            WHERE imdb NOT LIKE 'cloud:%'
+              AND (nextup = 1 OR (duration > 0 AND (position / duration) < 0.95))
               AND updated_at = (
                   SELECT MAX(updated_at) FROM progress p2
                   WHERE p2.imdb = p.imdb

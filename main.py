@@ -20,12 +20,13 @@ import xbmc
 import xbmcgui
 import xbmcplugin
 
-from resources.lib import auth, cinemeta, config, db, providers, ranking, release_groups, source_cache, torbox
+from resources.lib import auth, cinemeta, config, db, identify, providers, ranking, release_groups, source_cache, torbox
 from resources.lib.http import HttpError, log, probe
 from resources.lib.kodi import listing
 from resources.lib.providers.base import Stream
 
 PLAYING_PROP = "torus.playing"
+NEXT_PROP = "torus.next"  # what should follow the current item; see _queue_pointer
 # Grab-and-place reorder state: the currently "grabbed" My List entry, as a
 # window property so it survives the stateless plugin re-invocations. Value is
 # "t:<imdb>" for a title or "f:<folder_id>" for a folder; empty = nothing grabbed.
@@ -472,6 +473,16 @@ def _queue_next_episode(imdb, season_number, episode_number) -> None:
     nxt = cinemeta.next_episode(imdb, season_number, episode_number)
     if not nxt:
         return  # last episode — leave the ⏭ control inert, correctly
+    _queue_pointer(*_episode_pointer_item(nxt))
+
+
+def _queue_pointer(url, li) -> None:
+    """Make `url` the one item that follows the current one.
+
+    Kodi resets the playlist while it opens a file, and if we get here first the
+    entry is lost. So it is also left in a window property, and the service puts
+    it back once the video is really playing."""
+    xbmcgui.Window(10000).setProperty(NEXT_PROP, json.dumps({"url": url, "label": li.getLabel()}))
     pl = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
     pos = pl.getposition()  # NB: lowercase — PlayList.getposition(), not getPosition()
     # Drop anything still queued after the current item — a stale pointer from a
@@ -482,7 +493,6 @@ def _queue_next_episode(imdb, season_number, episode_number) -> None:
                 pl.remove(pl[i].getPath())
             except Exception:  # noqa: BLE001 - best-effort cleanup
                 pass
-    url, li = _episode_pointer_item(nxt)
     if not any(pl[i].getPath() == url for i in range(len(pl))):
         pl.add(url, li)
 
@@ -875,6 +885,21 @@ def _stop_current_if_switching(imdb, mtype, season_number, episode_number) -> No
         pass
 
 
+def _apply_resume(item, progress) -> None:
+    """Start where the user left off, unless barely started or nearly done."""
+    if progress and progress.get("duration"):
+        ratio = progress["position"] / progress["duration"]
+        if 0.01 < ratio < 0.95:
+            duration = float(progress["duration"])
+            resume_at = max(0.0, float(progress["position"]) - RESUME_REWIND)
+            try:
+                item.getVideoInfoTag().setResumePoint(resume_at, duration)
+            except Exception:  # noqa: BLE001 - fall back to properties below
+                pass
+            item.setProperty("ResumeTime", str(resume_at))
+            item.setProperty("TotalTime", str(duration))
+
+
 def _refresh_picked(imdb, mtype, season_number, episode_number, expected, title) -> str:
     """A new link for a hand-picked release, or "" if that release is gone."""
     if not (imdb and title):
@@ -952,23 +977,14 @@ def play(imdb="", mtype="movie", season_number=0, episode_number=0, url=None,
         item.getVideoInfoTag().setTitle(title)
     _apply_source_info(item, mtype, title, quality, size, seeders)
 
-    if progress and progress.get("duration"):
-        ratio = progress["position"] / progress["duration"]
-        if 0.01 < ratio < 0.95:
-            duration = float(progress["duration"])
-            resume_at = max(0.0, float(progress["position"]) - RESUME_REWIND)
-            try:
-                item.getVideoInfoTag().setResumePoint(resume_at, duration)
-            except Exception:  # noqa: BLE001 - fall back to properties below
-                pass
-            item.setProperty("ResumeTime", str(resume_at))
-            item.setProperty("TotalTime", str(duration))
+    _apply_resume(item, progress)
 
     if imdb and mtype == "series":
         release = ranking.release_key(Stream(title=title, url="", quality=quality))
         if release:
             db.set_last_release(imdb, release)
 
+    xbmcgui.Window(10000).clearProperty(NEXT_PROP)
     if imdb:  # tell the service what's playing so it can persist progress + source url
         state = {
             "imdb": imdb, "mtype": mtype,
@@ -1001,11 +1017,7 @@ def torbox_list() -> None:
             continue
         name = t.get("name") or fs[0].get("name") or "TorBox item"
         if len(fs) == 1:
-            item = xbmcgui.ListItem(label=name)
-            item.setProperty("IsPlayable", "true")
-            item.getVideoInfoTag().setMediaType("video")
-            add_item(item, False, action="torbox_play",
-                     torrent_id=t.get("id"), file_id=fs[0].get("id"))
+            _add_cloud_file(t, fs[0], name)
         else:
             add_directory(f"{name}  ({len(fs)})", "torbox_files", torrent_id=t.get("id"))
         shown += 1
@@ -1022,14 +1034,31 @@ def torbox_files(torrent_id) -> None:
         finish()
         return
     for f in torbox.files(torrent):
-        item = xbmcgui.ListItem(label=f.get("short_name") or f.get("name") or "file")
-        item.setProperty("IsPlayable", "true")
-        item.getVideoInfoTag().setMediaType("video")
-        add_item(item, False, action="torbox_play", torrent_id=torrent_id, file_id=f.get("id"))
+        _add_cloud_file(torrent, f, f.get("short_name") or f.get("name") or "file")
     finish("videos")
 
 
-def torbox_play(torrent_id, file_id) -> None:
+def _add_cloud_file(torrent, file, label) -> None:
+    item = xbmcgui.ListItem(label=label)
+    item.setProperty("IsPlayable", "true")
+    item.getVideoInfoTag().setMediaType("video")
+    add_item(item, False, **_cloud_params(torrent, file))
+
+
+def _cloud_params(torrent, file) -> dict:
+    """URL parameters for one cloud file. Carries its name, which is what the
+    title is recognised from, so playing needs no extra library request."""
+    videos = [f for f in torbox.files(torrent) if identify.is_video(f)]
+    largest = max((f.get("size") or 0 for f in videos), default=0)
+    return {"action": "torbox_play", "torrent_id": torrent.get("id"), "file_id": file.get("id"),
+            "name": file.get("name") or file.get("short_name") or "",
+            "folder": torrent.get("name") or "",
+            "main": int(len(videos) <= 1 or (file.get("size") or 0) >= largest)}
+
+
+def torbox_play(torrent_id, file_id, name="", folder="", main_file=True) -> None:
+    """Play a cloud file with the same extras as a normal pick: skip times,
+    resume, Continue Watching and next episode, once its title is recognised."""
     if not config.torbox_token():
         notify("Link your TorBox account first")
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -1039,11 +1068,42 @@ def torbox_play(torrent_id, file_id) -> None:
         notify("Could not get a link from TorBox")
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
         return
-    # TorBox cloud files aren't IMDb-keyed. Clear the resume-tracking property
-    # (set by play()) so the background service doesn't save this file's position
-    # against the last movie's identity.
-    xbmcgui.Window(10000).clearProperty(PLAYING_PROP)
-    xbmcplugin.setResolvedUrl(HANDLE, True, xbmcgui.ListItem(path=url))
+
+    known = identify.identify(name, folder, main_file) if name else None
+    # Unrecognised files still get resume, tracks and chapter-based skipping,
+    # under an id of their own that nothing else uses.
+    state = known or {"imdb": f"cloud:{torrent_id}:{file_id}", "mtype": "movie",
+                      "season": 0, "episode": 0}
+    meta = {}
+    if known:
+        try:
+            meta = cinemeta.meta(known["mtype"], known["imdb"])
+        except Exception:  # noqa: BLE001 - info is best-effort
+            pass
+    item = _played_base_item(meta, state["mtype"], state["season"], state["episode"], url)
+    if not meta and name:
+        item.getVideoInfoTag().setTitle(name.rsplit("/", 1)[-1])
+    _apply_resume(item, db.get_progress(state["imdb"], state["season"], state["episode"]))
+    xbmcgui.Window(10000).clearProperty(NEXT_PROP)
+    xbmcgui.Window(10000).setProperty(PLAYING_PROP, json.dumps({**state, "url": url}))
+    xbmcplugin.setResolvedUrl(HANDLE, True, item)
+
+    if known and known["mtype"] == "series":
+        _queue_next_cloud(torrent_id, file_id, known)
+
+
+def _queue_next_cloud(torrent_id, file_id, known) -> None:
+    """Next episode from the user's own library if it's there, else a normal
+    search like any other show."""
+    library = torbox.mylist()
+    nxt = identify.find_next(library, torrent_id, file_id, known["season"], known["episode"])
+    if not nxt:
+        _queue_next_episode(known["imdb"], known["season"], known["episode"])
+        return
+    li = xbmcgui.ListItem(label=nxt["name"].rsplit("/", 1)[-1])
+    li.setProperty("IsPlayable", "true")
+    li.getVideoInfoTag().setMediaType("episode")
+    _queue_pointer(build_url(action="torbox_play", main=1, **nxt), li)
 
 
 def placeholder(title: str) -> None:
@@ -1113,7 +1173,9 @@ def router(query_string: str) -> None:
     elif action == "torbox_files":
         torbox_files(params.get("torrent_id", ""))
     elif action == "torbox_play":
-        torbox_play(params.get("torrent_id", ""), params.get("file_id", ""))
+        torbox_play(params.get("torrent_id", ""), params.get("file_id", ""),
+                    params.get("name", ""), params.get("folder", ""),
+                    params.get("main", "1") == "1")
     elif action == "watchlist":
         watchlist()
     elif action == "wl_folder":
